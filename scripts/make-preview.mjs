@@ -6,7 +6,7 @@ const out = "preview/dist";
 await rm(out, { recursive: true, force: true });
 await mkdir(out, { recursive: true });
 await build({
-  entryPoints: ["lib/pond/engine.ts"],
+  entryPoints: ["lib/pond/page.ts"],
   outfile: `${out}/engine.js`,
   bundle: true,
   format: "esm",
@@ -14,6 +14,7 @@ await build({
   target: "es2022",
 });
 await cp("public/pond", `${out}/pond`, { recursive: true });
-const css = await readFile("app/globals.css", "utf8");
+const font = await readFile("public/fonts/cormorant-garamond.woff2", "base64");
+const css = (await readFile("app/globals.css", "utf8")).replace("/fonts/cormorant-garamond.woff2", `data:font/woff2;base64,${font}`);
 const page = await readFile("preview/index.html", "utf8");
 await writeFile(`${out}/index.html`, page.replace("SITE_CSS", () => css));

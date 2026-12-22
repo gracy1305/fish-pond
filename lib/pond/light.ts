@@ -87,7 +87,7 @@ export class Light {
     while (this.wakes.length && this.wakes[0].age > WAKE_LIFE) this.wakes.shift();
     this.koi.forEach((k, i) => {
       this.due[i] -= dt * (0.35 + 0.65 * Math.min(k.speed / k.pace, 1.6));
-      if (this.due[i] > 0 || k.depth > WAKE_DEPTH) return;
+      if (this.due[i] > 0 || k.depth > WAKE_DEPTH || k.sunk > 0.2) return;
       this.due[i] = 0.8 + this.random() * 0.9;
       const ahead = k.length * 0.05;
       this.wakes.push({
@@ -99,8 +99,8 @@ export class Light {
     });
   }
 
-  draw(camera: Camera, taps: Ring[]) {
-    const all = [...taps.map((r) => ({ ...r, strength: 1 })), ...this.wakes].slice(0, MOST_RINGS);
+  draw(camera: Camera, taps: Ring[], small: Ring[] = []) {
+    const all = [...taps.map((r) => ({ ...r, strength: 1 })), ...small.map((r) => ({ ...r, strength: 2 })), ...this.wakes].slice(0, MOST_RINGS);
     all.forEach((r, i) => this.rings.setXYZW(i, r.x, r.y, r.age, r.strength));
     this.rings.needsUpdate = true;
     this.geometry.instanceCount = all.length;

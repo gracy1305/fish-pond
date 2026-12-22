@@ -107,6 +107,7 @@ export class KoiView {
       uStroke: { value: 1 },
       uPace: { value: 1 },
       uLean: { value: 0 },
+      uSunk: { value: 0 },
     };
     const make = (blend: typeof overlay | typeof shading, extra: Record<string, IUniform>, vertexShader: string, fragmentShader: string) =>
       new ShaderMaterial({
@@ -131,6 +132,8 @@ export class KoiView {
     this.own.uFinBeat.value = s.finBeat;
     this.own.uStroke.value = 0.2 + 0.8 * s.effort;
     this.own.uPace.value = clamp(s.speed / (1.05 * s.pace), 0, 1.5);
+    this.own.uSunk.value = s.sunk;
+    this.shade.visible = this.body.visible = s.sunk < 0.995;
     this.own.uLean.value = clamp(s.turning * 1.6, -0.5, 0.5);
   }
 
@@ -195,7 +198,7 @@ const koiFragment = /* glsl */ `
   varying vec2 vUv;
   varying vec2 vPond;
   uniform sampler2D uSkin;
-  uniform float uDepth;
+  uniform float uDepth, uSunk;
   ${waterChunk}
   void main() {
     vec4 skin = texture2D(uSkin, vUv); // premultiplied
@@ -210,7 +213,9 @@ const koiFragment = /* glsl */ `
     // Clear water does not fog the deeper koi; it dims them and takes their warmth.
     vec3 deep = mix(vec3(1.0), vec3(0.56, 0.70, 0.70), uDepth);
     vec3 color = skin.rgb * mix(night, day, uDay) * deep;
-    gl_FragColor = vec4(min(color, vec3(skin.a)), skin.a);
+    // Diving, it takes on the colour of the water before it is gone.
+    color = mix(color, mix(vec3(0.02, 0.13, 0.15), vec3(0.03, 0.27, 0.30), uDay) * skin.a, smoothstep(0.0, 0.8, uSunk));
+    gl_FragColor = vec4(min(color, vec3(skin.a)), skin.a) * (1.0 - smoothstep(0.35, 1.0, uSunk));
   }
 `;
 
@@ -232,9 +237,9 @@ const shadowFragment = /* glsl */ `
   precision highp float;
   varying vec2 vUv;
   uniform sampler2D uShadow;
-  uniform float uDay;
+  uniform float uDay, uSunk;
   void main() {
-    float a = texture2D(uShadow, vUv).r * mix(0.72, 0.80, uDay);
+    float a = texture2D(uShadow, vUv).r * mix(0.72, 0.80, uDay) * (1.0 - uSunk);
     gl_FragColor = vec4(mix(vec3(1.0), vec3(0.04, 0.24, 0.28), a), 1.0);
   }
 `;

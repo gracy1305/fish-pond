@@ -1,57 +1,30 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
-import type { Mode, Pond as PondEngine } from "@/lib/pond/engine";
+import { useEffect, useRef } from "react";
+import { openPage } from "@/lib/pond/page";
 
 export default function Pond() {
-  const canvas = useRef<HTMLCanvasElement>(null);
-  const engine = useRef<PondEngine | null>(null);
-  const [mode, setMode] = useState<Mode>("night");
-  const wanted = useRef<Mode>("night");
+  const root = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    let gone = false;
-    const el = canvas.current;
-    if (!el) return;
-    // Three.js loads after the page itself, so the page never waits for it.
-    import("@/lib/pond/engine")
-      .then(({ createPond }) =>
-        createPond(el, {
-          mode: wanted.current,
-          still: window.matchMedia("(prefers-reduced-motion: reduce)").matches,
-        }),
-      )
-      .then((pond) => {
-        if (gone) return pond.dispose();
-        engine.current = pond;
-        pond.setMode(wanted.current);
-        pond.start();
-        el.dataset.ready = "";
-      })
-      .catch((error) => console.warn("The pond could not start, showing still water.", error));
-    return () => {
-      gone = true;
-      engine.current?.dispose();
-      engine.current = null;
-    };
+    if (!root.current) return;
+    const page = openPage(root.current);
+    return () => void page.then(({ close }) => close());
   }, []);
 
-  const next: Mode = mode === "night" ? "day" : "night";
-
   return (
-    <div className="pond" data-mode={mode}>
-      <canvas ref={canvas} role="img" aria-label="Koi swimming slowly in a quiet pond with lily pads and lotus flowers" />
-      <button
-        type="button"
-        className="test-switch"
-        onClick={() => {
-          wanted.current = next;
-          setMode(next);
-          engine.current?.setMode(next);
-        }}
-      >
-        {next === "day" ? "Day" : "Night"}
-      </button>
+    <div ref={root} className="pond" data-phase="arriving">
+      <canvas role="img" aria-label="Koi swimming slowly in a quiet pond with lily pads and lotus flowers" />
+      <div className="words">
+        <h1 data-line="question" tabIndex={-1}>How’s today?</h1>
+        <div className="choices" role="group" aria-label="How’s today?">
+          <button type="button" data-line="heavy" data-choice="heavy">heavy</button>
+          <button type="button" data-line="okay" data-choice="okay">okay</button>
+          <button type="button" data-line="good" data-choice="good">good</button>
+        </div>
+        <button type="button" className="again" data-line="again">How’s today?</button>
+      </div>
+      <button type="button" className="test-switch">Day</button>
     </div>
   );
 }

@@ -1,0 +1,180 @@
+import type { Mode, Pond } from "./engine";
+import type { Phase } from "./opening";
+import type { Choice, Line } from "./words";
+
+/** Remembers only that someone has been here, so the opening can be shorter. Never an answer. */
+const BEEN = "fish-pond-been";
+
+export type PageOptions = {
+  art?: (file: string) => string;
+  seed?: number;
+  mode?: Mode;
+  brief?: boolean;
+  /** Move time by hand, for recordings. */
+  manual?: boolean;
+};
+
+/** Day from seven to seven, by the visitor's own clock. */
+export const modeNow = (): Mode => {
+  const hour = new Date().getHours();
+  return hour >= 7 && hour < 19 ? "day" : "night";
+};
+
+const beenHere = () => {
+  try {
+    const been = localStorage.getItem(BEEN) !== null;
+    localStorage.setItem(BEEN, "1");
+    return been;
+  } catch {
+    return false;
+  }
+};
+
+/** Joins the page's real text and buttons to the pond behind them. */
+export async function openPage(root: HTMLElement, options: PageOptions = {}) {
+  const canvas = root.querySelector("canvas") as HTMLCanvasElement;
+  const toggle = root.querySelector(".test-switch") as HTMLButtonElement;
+  const line = (name: Line) => root.querySelector(`[data-line="${name}"]`) as HTMLElement;
+  const choices = [...root.querySelectorAll<HTMLButtonElement>("[data-choice]")];
+  const stop = new AbortController();
+  const { signal } = stop;
+  const timers = new Set<number>();
+  const later = (seconds: number, then: () => void) => {
+    const id = window.setTimeout(() => {
+      timers.delete(id);
+      then();
+    }, seconds * 1000);
+    timers.add(id);
+    return id;
+  };
+
+  let pond: Pond | null = null;
+  let mode = options.mode ?? modeNow();
+  let byHand = false;
+  const showMode = () => {
+    document.documentElement.dataset.mode = mode;
+    toggle.textContent = mode === "night" ? "Day" : "Night";
+    pond?.setMode(mode);
+  };
+  showMode();
+  toggle.addEventListener("click", () => {
+    byHand = true;
+    mode = mode === "night" ? "day" : "night";
+    showMode();
+  }, { signal });
+  const clock = window.setInterval(() => {
+    if (byHand || options.mode || mode === modeNow()) return;
+    mode = modeNow();
+    showMode();
+  }, 60_000);
+
+  const phase = () => root.dataset.phase as Phase;
+  const show = (next: Phase) => {
+    root.dataset.phase = next;
+  };
+  show("arriving");
+
+  // Without moving water the same words simply fade in and out, and a timer does the waiting.
+  let patience = 0;
+  const plain = {
+    wait() {
+      clearTimeout(patience);
+      patience = later(20, () => (root.querySelector("[data-choice]:is(:hover, :focus)") ? plain.wait() : show("resting")));
+    },
+    ask(delay: number) {
+      later(delay, () => {
+        if (phase() !== "arriving") return;
+        show("asking");
+        plain.wait();
+      });
+    },
+    skip() {
+      if (phase() === "arriving") plain.ask(0);
+    },
+    choose() {
+      clearTimeout(patience);
+      show("gone");
+    },
+    again() {
+      show("arriving");
+      plain.ask(0.3);
+    },
+  };
+  const water = () => (pond?.opening && root.dataset.words === "water" ? pond.opening : null);
+  const skip = () => (water() ? water()?.skip() : plain.skip());
+
+  for (const button of choices) {
+    const choice = button.dataset.choice as Choice;
+    const look = () => water()?.look(choice);
+    const away = () => water()?.look(choices.includes(document.activeElement as HTMLButtonElement) ? ((document.activeElement as HTMLElement).dataset.choice as Choice) : null);
+    button.addEventListener("pointerenter", look, { signal });
+    button.addEventListener("pointerdown", look, { signal });
+    button.addEventListener("pointerleave", away, { signal });
+    button.addEventListener("focus", () => {
+      // Reaching a choice with the keyboard brings it up at once.
+      skip();
+      look();
+    }, { signal });
+    button.addEventListener("blur", () => water()?.look(null), { signal });
+    button.addEventListener("click", () => {
+      button.blur();
+      if (water()) water()?.choose(choice);
+      else plain.choose();
+    }, { signal });
+  }
+  line("again").addEventListener("click", () => {
+    if (water()) water()?.again();
+    else plain.again();
+    line("question").focus({ preventScroll: true });
+  }, { signal });
+  document.addEventListener("keydown", (e) => {
+    if (phase() === "arriving" && ["Enter", " ", "Escape"].includes(e.key) && !(e.target instanceof HTMLButtonElement)) skip();
+  }, { signal });
+
+  const close = () => {
+    stop.abort();
+    clearInterval(clock);
+    timers.forEach(clearTimeout);
+    pond?.dispose();
+    pond = null;
+  };
+
+  const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const brief = options.brief ?? beenHere();
+  let closed = false;
+  signal.addEventListener("abort", () => (closed = true));
+  // A tap on the water skips the wait here too; with moving water the pond handles its own taps.
+  root.addEventListener("click", (e) => {
+    if (!water() && !(e.target instanceof HTMLButtonElement)) plain.skip();
+  }, { signal });
+  try {
+    const size = getComputedStyle(line("question")).font;
+    const [{ createPond }] = await Promise.all([
+      // Three.js loads after the page itself, so the page never waits for it.
+      import("./engine"),
+      document.fonts.load(size, "How’s today?").catch(() => []),
+    ]);
+    if (closed) return { close, pond: null };
+    const made = await createPond(canvas, {
+      mode,
+      still,
+      seed: options.seed,
+      art: options.art,
+      words: { root, brief, onPhase: show },
+    });
+    pond = made;
+    if (closed) {
+      close();
+      return { close, pond: null };
+    }
+    pond.setMode(mode);
+    if (!still) root.dataset.words = "water";
+    if (!options.manual) pond.start();
+    canvas.dataset.ready = "";
+  } catch (error) {
+    if (closed) return { close, pond: null };
+    console.warn("The pond could not start, showing still water.", error);
+  }
+  if (!water()) plain.ask(brief || !pond ? 0.6 : 1.6);
+  return { close, pond };
+}

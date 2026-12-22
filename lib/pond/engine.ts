@@ -19,7 +19,9 @@ import { KoiView, koiStrip, overlay } from "./koi";
 import { clamp, seeded } from "./random";
 import { FISH, roomFor, School } from "./school";
 import { Light } from "./light";
+import { Opening, type Phase } from "./opening";
 import { floorFragment, floorVertex, surfaceFragment } from "./water";
+import { Words } from "./words";
 
 export type Mode = "night" | "day";
 
@@ -31,6 +33,8 @@ export type PondOptions = {
   seed?: number;
   /** Where each picture lives; the preview page swaps in its own. */
   art?: (file: string) => string;
+  /** The page's real text, to be drawn as part of the water. */
+  words?: { root: HTMLElement; brief: boolean; onPhase: (phase: Phase) => void };
 };
 
 export type Pond = {
@@ -41,6 +45,8 @@ export type Pond = {
   tap(x: number, y: number): void;
   /** Move time on by hand, then draw. Used for recordings. */
   advance(seconds: number, draw?: boolean): void;
+  /** The question, when there is one. */
+  opening: Opening | null;
   dispose(): void;
 };
 
@@ -150,10 +156,17 @@ export async function createPond(canvas: HTMLCanvasElement, options: PondOptions
   });
 
   const rings: Ring[] = [];
+  const ripple = (x: number, y: number) => {
+    if (rings.length === MAX_RINGS) rings.shift();
+    rings.push({ x, y, age: 0 });
+  };
+  const words = options.words && new Words(options.words.root, canvas, scene, shared);
+  const opening = words ? new Opening(school, words, options.still ? () => {} : options.words!.onPhase, ripple) : null;
   let frame = 0;
   let last = 0;
   let owed = 0;
   let running = false;
+  let warm = false;
 
   // If frames keep arriving late, draw slightly less sharply rather than less smoothly.
   let sharpness = 1;
@@ -177,7 +190,7 @@ export async function createPond(canvas: HTMLCanvasElement, options: PondOptions
 
   function draw() {
     views.forEach((v) => v.sync());
-    light.draw(camera, rings);
+    light.draw(camera, rings, opening?.rings);
     renderer.render(scene, camera);
   }
 
@@ -198,6 +211,7 @@ export async function createPond(canvas: HTMLCanvasElement, options: PondOptions
     half.set(halfW, halfH);
     school.setBounds(halfW, halfH);
     light.resize(halfW, halfH, small);
+    opening?.resize(halfW, halfH);
     floats.forEach((f) => {
       f.place(halfW, halfH, clamp(Math.min(halfW, halfH * 1.2) / 5.6, 0.74, 1));
       f.update(0, shared.uTime.value, rings);
@@ -224,6 +238,8 @@ export async function createPond(canvas: HTMLCanvasElement, options: PondOptions
     shared.uWave.value += dt * (0.55 + 0.45 * day);
     school.update(dt);
     light.update(dt);
+    words?.update(dt);
+    if (warm) opening?.update(dt);
     for (const item of floats) item.update(dt, shared.uTime.value, rings);
   }
 
@@ -245,9 +261,10 @@ export async function createPond(canvas: HTMLCanvasElement, options: PondOptions
   function tap(x: number, y: number) {
     if (options.still) return;
     const at = inPond(x, y);
-    if (rings.length === MAX_RINGS) rings.shift();
-    rings.push({ ...at, age: 0 });
-    school.startle(at.x, at.y);
+    ripple(at.x, at.y);
+    // While the question is on its way, a tap only hurries it.
+    if (opening?.arriving) opening.skip();
+    else school.startle(at.x, at.y);
   }
 
   // A mouse counts as a visitor while it is over the water; a finger only once it rests there.
@@ -304,7 +321,11 @@ export async function createPond(canvas: HTMLCanvasElement, options: PondOptions
   observer.observe(canvas);
   resize();
   // Begin mid-swim, so nobody sees the koi wake up.
-  for (let i = 0; i < 480; i++) tick(STEP);
+  opening?.prepare(options.words!.brief);
+  // With words to come, they first settle around the empty middle.
+  for (let i = 0; i < (opening ? 1500 : 480); i++) tick(STEP);
+  warm = true;
+  opening?.begin();
 
   return {
     setMode(mode, now = false) {
@@ -326,6 +347,7 @@ export async function createPond(canvas: HTMLCanvasElement, options: PondOptions
       cancelAnimationFrame(frame);
     },
     tap,
+    opening,
     advance(seconds, andDraw = true) {
       const steps = Math.round(seconds / STEP);
       for (let i = 0; i < steps; i++) tick(STEP);
@@ -339,6 +361,7 @@ export async function createPond(canvas: HTMLCanvasElement, options: PondOptions
       observer.disconnect();
       views.forEach((v) => v.dispose());
       light.dispose();
+      words?.dispose();
       floats.forEach((f) => f.dispose());
       [strip, sheet, square, water, surface].forEach((x) => x.dispose());
       textures.forEach((t) => t.dispose());

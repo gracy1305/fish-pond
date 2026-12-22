@@ -3,7 +3,7 @@
 A calm, full-screen koi pond on the web, and a kind little community space.
 On a good day you leave a fish. On a bad day a fish finds you.
 
-**Status:** plan approved 22 December 2026. Steps 1 to 7 are approved. Steps 8 and 9 are built and waiting at the step 8 check: seven koi on laptops (five on phones, up to nine on very large monitors), curiosity, taps with ripples, sunlight, lily pads, lotuses and petals. The long swim test passes on every screen size. All art is final, in `art/cutouts` (originals in `art/originals`).
+**Status:** plan approved 22 December 2026. Steps 1 to 9 and the look are approved. Step 11, the opening question, is built and waiting for approval. Choosing an answer only shows the pond for now. Still open from step 10: speed on a real phone. The long swim test passes on every screen size. All art is final, in `art/cutouts` (originals in `art/originals`).
 
 ## 1. What the visitor sees
 
@@ -105,7 +105,7 @@ Each step is one small commit. I stop at every **CHECK** for your OK.
 5. Set up an empty Next.js site that runs and builds.
 6. Water: pebble floor, gentle movement, and night and day colours.
 7. One Kohaku that bends as it swims. **CHECK, with movement to watch: does it feel alive and calm?**
-8. All six kinds of koi, with gathering and scattering. Five on phones, seven on laptops, up to nine on very large monitors, as long as they do not crowd. Only one Showa and one Ogon at a time. **CHECK, with movement to watch**
+8. All six kinds of koi, with gathering and scattering. Five on phones, seven on laptops, up to nine on very large monitors, as long as they do not crowd. Only one Showa and one Ogon at a time. **CHECK, with movement to watch** Approved 22 December 2026.
 9. Lily pads, lotuses, petals and soft shadows. By day, tone the lotuses down so the koi stay the brightest thing in the pond.
 10. Test on phone sizes, then tune speed, reduced motion and the no-WebGL version. **CHECK, with movement to watch**
 
@@ -113,7 +113,11 @@ Each step is one small commit. I stop at every **CHECK** for your OK.
 
 **C. The three answers**
 
-11. The opening question and typography, in ivory Cormorant Garamond. The dark middle reads well, but koi often cross behind the words, and ivory is hard to read over a white koi. Suggested: koi swim around the words while the question is showing.
+11. The opening question, in ivory Cormorant Garamond. **Built, waiting for approval**
+    - The middle starts empty. The Kohaku crosses it, and "How's today?" surfaces behind its tail. Then heavy, okay and good.
+    - Koi swim around the words. A tap skips the arrival: a Kohaku already on its way dives and comes up beyond the words.
+    - Returning visitors get a shorter version. The browser remembers only that they have been here.
+    - After about 20 quiet seconds the question sinks to a small line at the bottom, which brings it back.
 12. Okay: tap a koi, read its note.
 13. Heavy: dim, slow, one koi arrives with a note, plus the support link.
 14. Good: warm light, pick a koi, pick a note, release. Saved on this device only for now.
@@ -137,7 +141,7 @@ None of these block step 1. My suggestion is used unless you say otherwise.
 
 | Question | My suggestion | Needed by |
 |---|---|---|
-| What sets night or day? | The visitor's local time sets the opening. Heavy then dims it and good warms it. | Step 6 |
+| What sets night or day? | Decided: the visitor's local time, day from 7:00 to 19:00. Heavy then dims it and good warms it. | Done |
 | Which support resources, and for which countries? | You choose. A reputable international directory suits a worldwide audience better than one country's line. | Step 15 |
 | How many notes? | About 12 for heavy days and 24 for the rest, one or two short sentences each. | Step 15 |
 | Which database and host? | Choose at step 16, once the rest works. | Step 16 |

@@ -1,5 +1,5 @@
 import { clamp, type Random } from "./random";
-import { Swimmer, type Company, type Nature, type Visitor } from "./swim";
+import { inside, Swimmer, type Clearing, type Company, type Nature, type Visitor } from "./swim";
 
 export type Fish = Nature & { art: string; mirror?: boolean };
 
@@ -71,8 +71,32 @@ export class School {
     });
   }
 
+  /** Koi come toward a visitor, but not onto the words. */
   set visitor(at: Visitor | null) {
-    this.company.visitor = at;
+    const { clearing } = this.company;
+    this.company.visitor = at && clearing && inside(clearing, at.x, at.y) > 0 ? null : at;
+  }
+
+  /** Water to leave free for words; null gives it back. */
+  set clearing(clearing: Clearing | null) {
+    this.company.clearing = clearing;
+    if (clearing) this.visitor = this.company.visitor;
+  }
+
+  /** The largest koi, who leads the way in. */
+  get kohaku() {
+    return this.koi[0];
+  }
+
+  /** Whether any whole koi is still in the clearing. */
+  get crowded() {
+    const { clearing } = this.company;
+    return !!clearing && this.koi.some((k) => inside(clearing, k.x, k.y) > 0.2);
+  }
+
+  /** After the words have gone, the koi come back to the middle. */
+  invite() {
+    this.koi.forEach((k) => k.invite());
   }
 
   startle(x: number, y: number) {

@@ -65,8 +65,8 @@ export const floorFragment = /* glsl */ `
     day *= seen * (1.0 + 0.10 * light.y);
     day += vec3(0.80, 0.98, 0.93) * light.x * (0.08 + 0.52 * sun) * (0.35 + 0.65 * light.w);
 
-    // Night: deep blue green, with the web in soft gold laid over it, not mixed into green.
-    vec3 night = mix(vec3(0.008, 0.078, 0.098), vec3(0.030, 0.205, 0.225), sun);
+    // Night: deep teal even at its darkest, with the web in soft gold laid over it, not mixed in.
+    vec3 night = mix(vec3(0.018, 0.142, 0.166), vec3(0.030, 0.205, 0.225), sun);
     night *= 1.0 + 0.75 * shape;
     float gold = (light.x * 0.40 + light.y * 0.045) * (0.10 + 0.90 * sun) * (0.35 + 0.65 * light.w);
     night = mix(night, vec3(0.93, 0.68, 0.34), gold);
@@ -77,7 +77,7 @@ export const floorFragment = /* glsl */ `
   }
 `;
 
-/** The surface itself, above the koi and below the pads: ripples, and glints near the light. */
+/** The surface itself, above the koi and below the pads: only its ripples show. */
 export const surfaceFragment = /* glsl */ `
   precision highp float;
   varying vec2 vPond;
@@ -90,21 +90,8 @@ export const surfaceFragment = /* glsl */ `
     float bright = max(facing, 0.0) * mix(0.20, 0.34, uDay) * (0.50 + 0.70 * sun);
     float dark = max(-facing, 0.0) * 0.18;
 
-    // Sun on the water: short, thin glints that come and go, only close to the light.
-    vec2 n = p / uHalf;
-    float near = smoothstep(0.80, 0.05, length((n - vec2(-0.72, 1.05)) * vec2(0.80, 1.0)));
-    float glint = 0.0;
-    if (near > 0.0) {
-      vec2 along = vec2(dot(p, vec2(0.93, 0.37)), dot(p, vec2(-0.37, 0.93)));
-      vec2 loose = 0.35 * vec2(sin(p.y * 1.7 + uTime * 0.3), sin(p.x * 1.3 - uTime * 0.25)) + ripple.xy * 0.3;
-      float thin = 0.5 + 0.5 * sin((along.y + loose.x) * 13.0 + 1.6 * sin(along.x * 1.9) - uTime * 0.7);
-      float brief = (0.5 + 0.5 * sin((along.x + loose.y) * 4.3 + 2.4 * sin(along.y * 2.3 + uTime * 0.31) + uTime * 0.5))
-                  * (0.5 + 0.5 * sin(along.x * 2.6 - along.y * 3.7 - uTime * 0.62));
-      glint = pow(max(thin, 0.0), 7.0) * smoothstep(0.42, 0.95, brief) * near;
-    }
-
     vec3 warm = mix(vec3(1.0, 0.82, 0.54), vec3(1.0, 0.97, 0.87), uDay);
-    gl_FragColor = vec4(warm * (bright + glint * mix(0.24, 0.62, uDay)), dark);
+    gl_FragColor = vec4(warm * bright, dark);
   }
 `;
 
@@ -215,15 +202,16 @@ export const lightFragment = /* glsl */ `
   }
 `;
 
-/** Rings on the surface: wide ones from a tap, fine ones that trail behind the koi. */
+/** Rings on the surface: wide ones from a tap, small ones under a word, fine ones behind the koi. */
 export const ringVertex = /* glsl */ `
-  attribute vec4 aRing; // middle x, middle y, age in seconds, strength (negative for a koi's)
+  // Middle x, middle y, age in seconds, strength: below 0 for a koi's, 2 for a word's.
+  attribute vec4 aRing;
   varying vec2 vAway;
   varying float vAge, vStrength;
   void main() {
     vAge = aRing.z;
     vStrength = aRing.w;
-    float reach = vStrength < 0.0 ? 1.0 + 0.62 * vAge : 2.0 + 2.1 * vAge;
+    float reach = vStrength < 0.0 ? 1.0 + 0.62 * vAge : vStrength > 1.5 ? 1.0 + vAge : 2.0 + 2.1 * vAge;
     vAway = position.xy * reach;
     gl_Position = projectionMatrix * viewMatrix * vec4(aRing.xy + vAway, 0.0, 1.0);
   }
@@ -240,6 +228,10 @@ export const ringFragment = /* glsl */ `
       s = d - (0.10 + 0.62 * vAge);
       fine = 17.0;
       wrap = 2.4 * exp(-s * s * 6.0) * smoothstep(0.35, 1.5, vAge) * pow(max(1.0 - vAge / 3.4, 0.0), 1.1);
+    } else if (vStrength > 1.5) {
+      s = d - (0.12 + 0.95 * vAge - 0.13 * vAge * vAge);
+      fine = 13.0;
+      wrap = 0.75 * exp(-s * s * 16.0) * smoothstep(0.0, 0.18, vAge) * pow(max(1.0 - vAge / 2.4, 0.0), 1.2);
     } else {
       s = d - (0.15 + 2.1 * vAge - 0.12 * vAge * vAge);
       fine = 6.0;
