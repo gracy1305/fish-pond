@@ -1,0 +1,55 @@
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+  background: #072e33;
+}
+
+/* The gradients stand in for the water until WebGL has drawn, or if it cannot. */
+.pond {
+  position: fixed;
+  inset: 0;
+  background: radial-gradient(ellipse at 50% 45%, #0c454a, #05252a);
+}
+
+.pond[data-mode="day"] {
+  background: radial-gradient(ellipse at 50% 45%, #93b8a3, #4f8272);
+}
+
+.pond canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  transition: opacity 1.6s ease;
+}
+
+.pond canvas[data-ready] {
+  opacity: 1;
+}
+
+/* Temporary: for testing only, removed when the real controls arrive. */
+.test-switch {
+  position: fixed;
+  right: max(16px, env(safe-area-inset-right));
+  bottom: max(16px, env(safe-area-inset-bottom));
+  min-width: 72px;
+  min-height: 44px;
+  padding: 0 18px;
+  border: 0;
+  border-radius: 22px;
+  background: rgb(6 40 44 / 55%);
+  color: #e6efe9;
+  font: 500 15px/1 system-ui, sans-serif;
+  cursor: pointer;
+}
+
+.test-switch:focus-visible {
+  outline: 2px solid #e6efe9;
+  outline-offset: 3px;
+}

@@ -3,7 +3,7 @@
 A calm, full-screen koi pond on the web, and a kind little community space.
 On a good day you leave a fish. On a bad day a fish finds you.
 
-**Status:** plan approved 22 December 2026. Step 1 is done. Step 2 is done: all six koi are final, in `art/cutouts` (originals in `art/originals`). Earlier versions are in the git history. Step 3: all ten pond pieces are made and waiting for approval, with two layout mockups in `art/mockups`. No website code written.
+**Status:** plan approved 22 December 2026. Step 1 is done. Step 2 is done: all six koi are final, in `art/cutouts` (originals in `art/originals`). Earlier versions are in the git history. Step 3 is done: all ten pond pieces are approved, with the half-open lotus redone once. Steps 4 to 7 are built for the first koi: the site, the water at night and by day, and one Kohaku. Waiting for approval at the step 7 check.
 
 ## 1. What the visitor sees
 
@@ -53,7 +53,7 @@ Prices are live Higgsfield quotes from 22 December 2026. Both shapes used here (
 | 16 | Pebble floor | 16:9 | **full picture** | 2 |
 | | **Total, 16 images** | | | **32** |
 
-The balance started at 160 credits. The first Kohaku (2) was not kept. The approved Kohaku (2) and the other five koi (10) brought the balance to 146. Redoing the Showa and Ogon (4) brought it to 142. The ten pond pieces (20) bring it to **122**. All 16 images are now made.
+The balance started at 160 credits. The first Kohaku (2) was not kept. The approved Kohaku (2) and the other five koi (10) brought the balance to 146. Redoing the Showa and Ogon (4) brought it to 142. The ten pond pieces (20) brought it to 122. Redoing the half-open lotus (2) leaves **120**. That was the last Higgsfield image.
 
 - **Redos cost 2 credits each**, and I ask before every one.
 - **The pebble floor needs no cutout.** It fills the whole screen.
@@ -104,7 +104,7 @@ Each step is one small commit. I stop at every **CHECK** for your OK.
 6. Water: pebble floor, gentle movement, and night and day colours.
 7. One Kohaku that bends as it swims. **CHECK, with movement to watch: does it feel alive and calm?**
 8. All six koi, with gathering and scattering. **CHECK, with movement to watch**
-9. Lily pads, lotuses, petals and soft shadows.
+9. Lily pads, lotuses, petals and soft shadows. By day, tone the lotuses down so the koi stay the brightest thing in the pond.
 10. Test on phone sizes, then tune speed, reduced motion and the no-WebGL version. **CHECK, with movement to watch**
 
 "Movement to watch" means a short screen recording or a private preview link, never only still pictures.

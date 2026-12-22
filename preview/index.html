@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Fish Pond preview</title>
+<meta name="claude:search" content="A calm koi pond seen from above, drawn live. One white and orange koi swims slowly over blurred stones in deep teal water. A small switch changes the water between night and day.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+SITE_CSS
+</style>
+</head>
+<body>
+<div class="pond" data-mode="night">
+  <canvas role="img" aria-label="A koi swimming slowly in a quiet pond"></canvas>
+  <button type="button" class="test-switch">Day</button>
+</div>
+<script type="module">
+import { createPond } from "./engine.js";
+const box = document.querySelector(".pond");
+const canvas = box.querySelector("canvas");
+const button = box.querySelector("button");
+let mode = "night";
+let pond;
+button.addEventListener("click", () => {
+  mode = mode === "night" ? "day" : "night";
+  box.dataset.mode = mode;
+  button.textContent = mode === "night" ? "Day" : "Night";
+  pond?.setMode(mode);
+});
+pond = await createPond(canvas, {
+  still: matchMedia("(prefers-reduced-motion: reduce)").matches,
+  art: (file) => "./pond/" + file,
+});
+pond.setMode(mode);
+pond.start();
+canvas.dataset.ready = "";
+</script>
+</body>
+</html>
