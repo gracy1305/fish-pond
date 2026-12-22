@@ -3,7 +3,7 @@
 A calm, full-screen koi pond on the web, and a kind little community space.
 On a good day you leave a fish. On a bad day a fish finds you.
 
-**Status:** plan approved 22 December 2026. Step 1 is done. Step 2: all six koi are generated and waiting for approval. No website code written.
+**Status:** plan approved 22 December 2026. Step 1 is done. Step 2: all six koi have a second version, waiting for a choice. The first versions are in `art/cutouts` and `art/originals`, the second in the `v2` folder inside each. No website code written.
 
 ## 1. What the visitor sees
 
@@ -53,7 +53,7 @@ Prices are live Higgsfield quotes from 22 December 2026. Both shapes used here (
 | 16 | Pebble floor | 16:9 | **full picture** | 2 |
 | | **Total, 16 images** | | | **32** |
 
-The balance started at 160 credits. The first Kohaku (2) was not kept. The approved Kohaku (2) and the other five koi (10) bring the balance to **146**. The last 10 images (20) would leave **126**, if nothing is redone.
+The balance started at 160 credits. The first Kohaku (2) was not kept. The approved Kohaku (2) and the other five koi (10) brought the balance to 146. Redoing the Showa and Ogon (4) brings it to **142**. The last 10 images (20) would leave **122**, if nothing else is redone.
 
 - **Redos cost 2 credits each**, and I ask before every one.
 - **The pebble floor needs no cutout.** It fills the whole screen.
