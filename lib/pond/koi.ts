@@ -7,6 +7,8 @@ import {
   OneFactor,
   OneMinusSrcAlphaFactor,
   ShaderMaterial,
+  SrcColorFactor,
+  ZeroFactor,
   type IUniform,
   type Texture,
 } from "three";
@@ -35,6 +37,16 @@ function halfWidth(u: number) {
   }
   return 0.022;
 }
+
+/** Shadows take light away, so they stay clean and green even over the brightest stones. */
+export const shading = {
+  transparent: true,
+  depthTest: false,
+  depthWrite: false,
+  blending: CustomBlending,
+  blendSrc: ZeroFactor,
+  blendDst: SrcColorFactor,
+} as const;
 
 export const overlay = {
   transparent: true,
@@ -96,16 +108,16 @@ export class KoiView {
       uPace: { value: 1 },
       uLean: { value: 0 },
     };
-    const make = (extra: Record<string, IUniform>, vertexShader: string, fragmentShader: string) =>
+    const make = (blend: typeof overlay | typeof shading, extra: Record<string, IUniform>, vertexShader: string, fragmentShader: string) =>
       new ShaderMaterial({
-        ...overlay,
+        ...blend,
         side: DoubleSide,
         uniforms: { ...shared, ...this.own, ...extra },
         vertexShader,
         fragmentShader,
       });
-    this.shade = new Mesh(strip, make({ uShadow: { value: shadow } }, shadowVertex, shadowFragment));
-    this.body = new Mesh(strip, make({ uSkin: { value: skin } }, koiVertex, koiFragment));
+    this.shade = new Mesh(strip, make(shading, { uShadow: { value: shadow } }, shadowVertex, shadowFragment));
+    this.body = new Mesh(strip, make(overlay, { uSkin: { value: skin } }, koiVertex, koiFragment));
     this.shade.renderOrder = 1;
     this.body.renderOrder = 2 + options.order * 0.01;
     this.shade.frustumCulled = this.body.frustumCulled = false;
@@ -173,7 +185,7 @@ const koiVertex = /* glsl */ `
   void main() {
     vUv = uv;
     vPond = bent();
-    vec2 p = vPond + rings(vPond).xy * 0.07;
+    vec2 p = vPond + ripples(vPond).xy * 0.02;
     gl_Position = projectionMatrix * viewMatrix * vec4(p, 0.0, 1.0);
   }
 `;
@@ -188,14 +200,16 @@ const koiFragment = /* glsl */ `
   void main() {
     vec4 skin = texture2D(uSkin, vUv); // premultiplied
     if (skin.a < 0.004) discard;
-    float edge = edgeDepth(vPond);
-    vec3 tint = mix(vec3(0.92, 0.95, 0.96) * mix(1.0, 0.86, edge), vec3(1.0, 1.0, 0.985) * mix(1.0, 0.92, edge), uDay);
-    vec2 light = causticLight(vPond);
-    vec3 water = mix(vec3(0.036, 0.200, 0.218), vec3(0.545, 0.700, 0.620), uDay);
-    vec3 color = skin.rgb * tint * (1.0 + light.y * mix(0.05, 0.07, uDay));
-    // Deeper koi are dimmer, and the water between takes some of their colour.
-    color *= 1.0 - uDepth * mix(0.30, 0.16, uDay);
-    color = mix(color, water * skin.a, 0.035 + uDepth * mix(0.26, 0.34, uDay));
+    // The same sun and web of light that fall on the stones, a little higher in the water.
+    vec3 light = lightAt(vPond + vec2(-0.16, 0.27));
+    float sun = light.z;
+    light *= 1.0 - 0.55 * uDepth;
+    float line = 0.85 * light.x + 0.30 * light.y;
+    vec3 day = mix(vec3(0.88, 0.94, 0.94), vec3(1.12, 1.10, 1.04), sun) + vec3(0.34, 0.31, 0.22) * line * (0.25 + 0.75 * sun);
+    vec3 night = mix(vec3(0.66, 0.74, 0.76), vec3(0.86, 0.86, 0.82), sun) + vec3(0.24, 0.18, 0.08) * line * (0.25 + 0.75 * sun);
+    // Clear water does not fog the deeper koi; it dims them and takes their warmth.
+    vec3 deep = mix(vec3(1.0), vec3(0.56, 0.70, 0.70), uDepth);
+    vec3 color = skin.rgb * mix(night, day, uDay) * deep;
     gl_FragColor = vec4(min(color, vec3(skin.a)), skin.a);
   }
 `;
@@ -208,8 +222,8 @@ const shadowVertex = /* glsl */ `
   void main() {
     vUv = uv;
     // The deeper the koi, the closer its shadow.
-    vec2 p = bent() + mix(vec2(0.20, -0.36), vec2(0.30, -0.52), uDay) * (1.0 - 0.55 * uDepth);
-    p += refraction(p) * 1.5 + rings(p).xy * 0.12;
+    vec2 p = bent() + vec2(0.34, -0.58) * (1.0 - 0.55 * uDepth);
+    p += refraction(p) * 1.5 + ripples(p).xy * 0.02;
     gl_Position = projectionMatrix * viewMatrix * vec4(p, 0.0, 1.0);
   }
 `;
@@ -220,8 +234,7 @@ const shadowFragment = /* glsl */ `
   uniform sampler2D uShadow;
   uniform float uDay;
   void main() {
-    float a = texture2D(uShadow, vUv).r * mix(0.55, 0.34, uDay);
-    vec3 color = mix(vec3(0.008, 0.055, 0.066), vec3(0.110, 0.255, 0.225), uDay);
-    gl_FragColor = vec4(color * a, a);
+    float a = texture2D(uShadow, vUv).r * mix(0.72, 0.80, uDay);
+    gl_FragColor = vec4(mix(vec3(1.0), vec3(0.03, 0.15, 0.15), a), 1.0);
   }
 `;

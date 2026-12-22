@@ -1,5 +1,5 @@
 import { Mesh, PlaneGeometry, ShaderMaterial, Vector2, Vector4, type IUniform, type Texture } from "three";
-import { overlay } from "./koi";
+import { overlay, shading } from "./koi";
 import { clamp, drift, type Random } from "./random";
 import { waterChunk } from "./water";
 
@@ -10,29 +10,54 @@ type Piece = {
   kind: Kind;
   size: number;
   turn: number;
+  /** Pads in a higher layer lie on the ones below, and shade them. */
+  layer?: 0 | 1 | 2;
   /** Corner pieces are measured inward from their corner; petals sit at a share of the pond. */
   corner?: [-1 | 1, -1 | 1];
   at: [number, number];
-  phone?: false;
+  /** Some pieces only fit wide or tall screens. */
+  only?: "wide" | "tall";
 };
 
-const BOTTOM_LEFT: [-1, -1] = [-1, -1];
-const TOP_RIGHT: [1, 1] = [1, 1];
+type Corner = [-1 | 1, -1 | 1];
+const group = (corner: Corner, pieces: Omit<Piece, "corner">[]): Piece[] => pieces.map((p) => ({ ...p, corner }));
 
-/** Two groups in opposite corners, and nothing near the middle. */
+/** Full groups around the edges, some of them running off screen, and nothing near the middle. */
 export const PIECES: Piece[] = [
-  { art: "lily-pad-large", kind: "pad", size: 3.35, turn: 0.55, corner: BOTTOM_LEFT, at: [1.2, 1.3] },
-  { art: "lily-pad-medium", kind: "pad", size: 2.2, turn: -1.1, corner: BOTTOM_LEFT, at: [3.55, 0.75] },
-  { art: "lily-pad-small", kind: "pad", size: 1.5, turn: 1.9, corner: BOTTOM_LEFT, at: [1.55, 3.55] },
-  { art: "lily-pad-large", kind: "pad", size: 2.75, turn: 3.6, corner: TOP_RIGHT, at: [0.95, 0.95] },
-  { art: "lily-pad-medium", kind: "pad", size: 1.85, turn: 2.6, corner: TOP_RIGHT, at: [3.05, 0.6] },
-  { art: "lily-pad-small", kind: "pad", size: 1.3, turn: 0.1, corner: TOP_RIGHT, at: [0.8, 2.95] },
-  { art: "lotus-open", kind: "lotus", size: 1.85, turn: 0.2, corner: BOTTOM_LEFT, at: [2.5, 2.1] },
-  { art: "lotus-half-open", kind: "lotus", size: 1.2, turn: 0.7, corner: TOP_RIGHT, at: [2.05, 1.8] },
+  ...group([-1, -1], [
+    { art: "lily-pad-large", kind: "pad", size: 3.5, turn: 0.55, at: [0.6, 0.7] },
+    { art: "lily-pad-fresh", kind: "pad", size: 2.5, turn: 2.2, at: [3.5, 0.35] },
+    { art: "lily-pad-broad", kind: "pad", size: 2.7, turn: 0.9, layer: 1, at: [0.75, 2.75] },
+    { art: "lily-pad-trio", kind: "pad", size: 2.0, turn: 2.9, at: [5.55, 0.25], only: "wide" },
+    { art: "lily-pad-curled", kind: "pad", size: 2.2, turn: 3.7, layer: 2, at: [2.35, 1.2] },
+    { art: "lily-pad-small", kind: "pad", size: 1.25, turn: 1.9, at: [0.75, 4.5] },
+    { art: "lotus-golden", kind: "lotus", size: 2.05, turn: 0.2, at: [1.45, 2.0] },
+    { art: "lotus-bud", kind: "lotus", size: 1.25, turn: -0.9, at: [3.85, 1.0] },
+  ]),
+  ...group([1, 1], [
+    { art: "lily-pad-curled", kind: "pad", size: 3.1, turn: 0.7, at: [0.7, 0.55] },
+    { art: "lily-pad-medium", kind: "pad", size: 2.1, turn: 2.6, at: [3.1, 0.3] },
+    { art: "lily-pad-fresh", kind: "pad", size: 2.3, turn: -1.2, layer: 1, at: [0.45, 2.7] },
+    { art: "lily-pad-young", kind: "pad", size: 1.45, turn: 0.5, layer: 2, at: [2.15, 1.55] },
+    { art: "lily-pad-trio", kind: "pad", size: 1.7, turn: 0.4, at: [4.85, 0.2], only: "wide" },
+    { art: "lotus-rosette", kind: "lotus", size: 1.75, turn: 0.7, at: [1.15, 1.6] },
+    { art: "lotus-half-open", kind: "lotus", size: 1.05, turn: 0.3, at: [2.85, 0.75] },
+  ]),
+  ...group([1, -1], [
+    { art: "lily-pad-broad", kind: "pad", size: 2.5, turn: 3.9, at: [0.25, 0.35] },
+    { art: "lily-pad-young", kind: "pad", size: 1.35, turn: 2.4, layer: 1, at: [1.55, 0.95] },
+    { art: "lily-pad-small", kind: "pad", size: 1.15, turn: 5.1, at: [0.45, 2.1] },
+    { art: "lotus-open", kind: "lotus", size: 1.35, turn: 1.0, at: [0.7, 1.15] },
+  ]),
+  // The sun comes in here, so this corner stays the most open.
+  ...group([-1, 1], [
+    { art: "lily-pad-young", kind: "pad", size: 1.5, turn: 5.6, at: [0.15, 2.5] },
+    { art: "lily-pad-trio", kind: "pad", size: 1.75, turn: 1.6, at: [0.35, 0.9], only: "tall" },
+  ]),
   { art: "petal-1", kind: "petal", size: 0.44, turn: 1.2, at: [-0.62, 0.45] },
-  { art: "petal-2", kind: "petal", size: 0.41, turn: -0.7, at: [0.68, -0.3] },
-  { art: "petal-3", kind: "petal", size: 0.38, turn: 2.6, at: [0.3, -0.8] },
-  { art: "petal-4", kind: "petal", size: 0.42, turn: 0.4, at: [-0.16, 0.8], phone: false },
+  { art: "petal-2", kind: "petal", size: 0.41, turn: -0.7, at: [0.62, -0.42] },
+  { art: "petal-3", kind: "petal", size: 0.38, turn: 2.6, at: [0.22, -0.84] },
+  { art: "petal-4", kind: "petal", size: 0.42, turn: 0.4, at: [-0.16, 0.82], only: "wide" },
 ];
 
 /** The picture's clear border, so a size means the visible piece. */
@@ -81,20 +106,22 @@ export class Floating {
       uTone: { value: { pad: 0, lotus: 1, petal: 2 }[piece.kind] },
       // Read the shadow from a copy about 40 pixels wide: soft at any screen size.
       uBlur: { value: Math.log2((art.image as HTMLImageElement).width / 40) },
-      uLift: { value: petal ? 0.16 : piece.kind === "lotus" ? 0.42 : 0.6 },
+      uLift: { value: petal ? 0.16 : piece.kind === "lotus" ? 0.40 : [0.75, 0.42, 0.36][piece.layer ?? 0] },
     };
-    const make = (vertexShader: string, fragmentShader: string) =>
-      new ShaderMaterial({ ...overlay, uniforms: { ...shared, ...this.own }, vertexShader, fragmentShader });
-    this.shade = new Mesh(square, make(floatingVertex(true), floatingShadow));
-    this.body = new Mesh(square, make(floatingVertex(false), floatingFragment));
-    // Pads all cast onto the water together; a lotus also shades the pad under it.
-    this.shade.renderOrder = piece.kind === "pad" ? 5 : 6 + order * 0.01;
-    this.body.renderOrder = piece.kind === "pad" ? 5.5 + order * 0.01 : 6.005 + order * 0.01;
+    const make = (blend: typeof overlay | typeof shading, vertexShader: string, fragmentShader: string) =>
+      new ShaderMaterial({ ...blend, uniforms: { ...shared, ...this.own }, vertexShader, fragmentShader });
+    this.shade = new Mesh(square, make(shading, floatingVertex(true), floatingShadow));
+    this.body = new Mesh(square, make(overlay, floatingVertex(false), floatingFragment));
+    // Each layer of pads shades whatever lies below it; a lotus shades the pad it rests on.
+    const layer = piece.layer ?? 0;
+    this.shade.renderOrder = piece.kind === "pad" ? 5 + layer * 0.2 : 6 + order * 0.01;
+    this.body.renderOrder = piece.kind === "pad" ? 5.1 + layer * 0.2 + order * 0.002 : 6.005 + order * 0.01;
     this.shade.frustumCulled = this.body.frustumCulled = false;
   }
 
   place(halfWidth: number, halfHeight: number, scale: number) {
-    const { corner, at } = this.piece;
+    const { corner, at, only } = this.piece;
+    this.shade.visible = this.body.visible = !only || only === (halfWidth > halfHeight ? "wide" : "tall");
     this.scale = scale;
     this.homeX = corner ? corner[0] * (halfWidth - at[0] * scale) : at[0] * halfWidth;
     this.homeY = corner ? corner[1] * (halfHeight - at[1] * scale) : at[1] * halfHeight;
@@ -147,6 +174,7 @@ export class Floating {
 
 const floatingVertex = (shadow: boolean) => /* glsl */ `
   varying vec2 vUv;
+  varying vec2 vPond;
   varying float vLean;
   uniform vec4 uAt; // x, y, size, turn
   uniform vec2 uTilt;
@@ -160,6 +188,7 @@ const floatingVertex = (shadow: boolean) => /* glsl */ `
     vLean = dot(p / uAt.z, uTilt);
     p -= uTilt * dot(p, uTilt) * 0.45 + p * vLean * 0.10;
     p += uAt.xy;
+    vPond = p;
     ${shadow ? "p += vec2(0.34, -0.60) * uLift * mix(0.75, 1.0, uDay) + uTilt * 0.06;" : ""}
     gl_Position = projectionMatrix * viewMatrix * vec4(p, 0.0, 1.0);
   }
@@ -168,14 +197,17 @@ const floatingVertex = (shadow: boolean) => /* glsl */ `
 const floatingFragment = /* glsl */ `
   precision highp float;
   varying vec2 vUv;
+  varying vec2 vPond;
   varying float vLean;
   uniform sampler2D uArt;
-  uniform float uTone, uDay;
+  uniform float uTone;
+  ${waterChunk}
   void main() {
     vec4 art = texture2D(uArt, vUv); // premultiplied
     if (art.a < 0.004) discard;
-    vec3 pad = mix(vec3(0.50, 0.62, 0.60), vec3(0.97, 1.0, 0.97), uDay);
-    vec3 bloom = mix(vec3(0.66, 0.68, 0.72), vec3(0.87, 0.86, 0.86), uDay);
+    float sun = lightAt(vPond).z;
+    vec3 pad = mix(mix(vec3(0.22, 0.31, 0.29), vec3(0.40, 0.43, 0.32), sun), mix(vec3(0.58, 0.70, 0.62), vec3(1.0, 0.99, 0.88), sun), uDay);
+    vec3 bloom = mix(mix(vec3(0.40, 0.38, 0.44), vec3(0.56, 0.50, 0.48), sun), mix(vec3(0.80, 0.80, 0.84), vec3(1.0, 0.97, 0.94), sun), uDay);
     vec3 tone = uTone < 0.5 ? pad : bloom;
     gl_FragColor = vec4(min(art.rgb * tone * (1.0 + 0.55 * vLean), vec3(art.a)), art.a);
   }
@@ -185,14 +217,14 @@ const floatingShadow = /* glsl */ `
   precision highp float;
   varying vec2 vUv;
   uniform sampler2D uArt;
-  uniform float uDay, uBlur;
+  uniform float uBlur;
   void main() {
     // Smaller copies of the picture are already soft, which is all a shadow needs.
     float a = 0.0;
-    for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++)
-      a += textureLod(uArt, vUv + vec2(x, y) * 0.022, uBlur).a;
+    for (int y = -1; y <= 1; y += 2) for (int x = -1; x <= 1; x += 2)
+      a += textureLod(uArt, vUv + vec2(x, y) * 0.018, uBlur).a;
     vec2 rim = min(vUv, 1.0 - vUv);
-    a *= mix(0.46, 0.30, uDay) / 9.0 * smoothstep(0.0, 0.05, min(rim.x, rim.y));
-    gl_FragColor = vec4(mix(vec3(0.006, 0.045, 0.055), vec3(0.090, 0.225, 0.195), uDay) * a, a);
+    a *= 0.74 / 4.0 * smoothstep(0.0, 0.05, min(rim.x, rim.y));
+    gl_FragColor = vec4(mix(vec3(1.0), vec3(0.04, 0.16, 0.15), a), 1.0);
   }
 `;

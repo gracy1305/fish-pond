@@ -14,8 +14,8 @@ const verbose = process.argv.includes("-v");
 
 const only = process.argv[3];
 const screens = [
-  { name: "desktop", aspect: 16 / 9, count: 7 },
-  { name: "tablet", aspect: 4 / 3, count: 7 },
+  { name: "desktop", aspect: 16 / 9, count: 8 },
+  { name: "tablet", aspect: 4 / 3, count: 8 },
   { name: "phone", aspect: 9 / 19.5, count: 5 },
 ].filter((s) => !only || only.startsWith("-") || s.name === only);
 const visits = ["alone", "visited"] as const;

@@ -8,13 +8,14 @@ export type Fish = Nature & { art: string; mirror?: boolean };
  * Order matters: smaller ponds take the first few.
  */
 export const FISH: Fish[] = [
-  { art: "kohaku", length: 4.7, depth: 0, pace: 1, curiosity: 0.8 },
-  { art: "showa", length: 3.7, depth: 0.28, pace: 0.88, curiosity: 0.95 },
-  { art: "sanke", length: 3.4, depth: 0.42, pace: 0.94, curiosity: 0.6 },
-  { art: "ogon", length: 3.0, depth: 0.55, pace: 0.82, curiosity: 0 },
-  { art: "asagi", length: 3.1, depth: 0.68, pace: 0.76, curiosity: 0.7 },
-  { art: "bekko", length: 2.8, depth: 0.5, pace: 0.8, curiosity: 0 },
-  { art: "sanke", length: 2.5, depth: 0.86, pace: 0.66, curiosity: 0.45, mirror: true },
+  { art: "kohaku", length: 5.64, depth: 0, pace: 1, curiosity: 0.8 },
+  { art: "showa", length: 4.44, depth: 0.28, pace: 0.88, curiosity: 0.95 },
+  { art: "sanke", length: 4.08, depth: 0.42, pace: 0.94, curiosity: 0.6 },
+  { art: "ogon", length: 3.6, depth: 0.55, pace: 0.82, curiosity: 0 },
+  { art: "asagi", length: 3.72, depth: 0.68, pace: 0.76, curiosity: 0.7 },
+  { art: "bekko", length: 3.36, depth: 0.5, pace: 0.8, curiosity: 0 },
+  { art: "sanke", length: 3.0, depth: 0.86, pace: 0.66, curiosity: 0.45, mirror: true },
+  { art: "showa", length: 3.12, depth: 0.78, pace: 0.7, curiosity: 0.55, mirror: true },
 ];
 
 /** All the koi together. Knows nothing about drawing. */

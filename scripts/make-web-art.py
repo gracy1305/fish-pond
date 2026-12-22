@@ -15,23 +15,85 @@ OUT.mkdir(parents=True, exist_ok=True)
 KOI_BOX = (150, 197, 2590, 1317)  # 2440 x 1120, spine at the vertical centre
 
 
-def koi(name: str, width: int) -> None:
+BODY, SPINE = 2213, 568  # nose to tail, and the spine's height, in that frame
+# Half the body's width along its length, as shares of the body (the same as in lib/pond/koi.ts).
+WIDTH_AT = (0, 0.02, 0.075, 0.13, 0.185, 0.24, 0.29, 0.345, 0.4, 0.455, 0.51, 0.563, 0.617, 0.67, 1)
+WIDTH = (0.012, 0.036, 0.066, 0.08, 0.09, 0.0905, 0.089, 0.086, 0.08, 0.069, 0.052, 0.042, 0.031, 0.022, 0.022)
+
+
+def smooth(lo: float, hi: float, x: np.ndarray) -> np.ndarray:
+    t = np.clip((x - lo) / (hi - lo), 0, 1)
+    return t * t * (3 - 2 * t)
+
+
+def scales() -> np.ndarray:
+    """Overlapping scales wrapped around the back, from behind the head to the tail. 0 means no change."""
+    y, x = np.mgrid[:1120, :2440].astype(np.float32)
+    u = (2440 - x) / BODY
+    side = (y - SPINE) / BODY / np.interp(u, WIDTH_AT, WIDTH)
+    around = np.arcsin(np.clip(side, -1, 1)) / (np.pi / 2)
+    row, step, reach = around * 7.0, 0.0205, 0.78
+    along = u / step
+    out = np.zeros_like(u)
+    done = np.zeros(u.shape, bool)
+    # Scales nearer the head lie on top, so try those first.
+    for back in range(3, -2, -1):
+        for shift in (0, 1):
+            r0 = 2 * np.round((row - shift) / 2) + shift
+            c0 = np.floor(along - shift * 0.5) - back + shift * 0.5 + 1
+            d = np.hypot((along - c0) / 1.35, (row - r0) / 1.12) / reach
+            here = (d < 1) & ~done
+            out[here] = (0.42 * (1 - smooth(0.0, 0.8, d)) - 1.0 * smooth(0.74, 0.98, d))[here]
+            done |= here
+    fade = smooth(0.17, 0.235, u) * (1 - smooth(0.54, 0.64, u)) * (1 - smooth(0.72, 0.98, np.abs(side)))
+    pattern = Image.fromarray(np.clip(out * 100 + 128, 0, 255).astype("uint8")).filter(ImageFilter.GaussianBlur(1.6))
+    return (np.asarray(pattern).astype(np.float32) - 128) / 100 * fade
+
+
+SCALES = scales()
+
+
+def koi(name: str, width: int, scale_strength: float) -> None:
+    """Richer orange, cleaner white and visible scales. The approved cutouts are left as they are."""
     fish = Image.open(ROOT / "art/cutouts" / f"{name}.png").convert("RGBA").crop(KOI_BOX)
+    rgb = fish.convert("RGB")
+    a = np.asarray(rgb).astype(np.float32)
+    # Bring out the fine detail that is already in the skin.
+    a += 0.6 * (a - np.asarray(rgb.filter(ImageFilter.GaussianBlur(9))).astype(np.float32))
+    a = np.clip(a, 0, 255) / 255
+    grey = a.mean(2, keepdims=True)
+    chroma = (a.max(2, keepdims=True) - a.min(2, keepdims=True))
+    colour = smooth(0.22, 0.50, chroma)
+    white = (1 - smooth(0.10, 0.26, chroma)) * smooth(0.50, 0.75, grey)
+    a = grey + (a - grey) * (1 + 0.22 * colour)
+    a = a * (1 - white) + (0.35 * a + 0.65 * grey * np.array([1.045, 1.03, 1.0])) * white
+    a *= 1 + SCALES[..., None] * scale_strength * (0.62 + 0.38 * colour)
+    out = np.dstack([np.clip(a, 0, 1) * 255, np.asarray(fish.getchannel("A"))]).round().astype("uint8")
     size = (width, round(width * 1120 / 2440))
-    fish.resize(size, Image.LANCZOS).save(OUT / f"{name}.webp", quality=84, alpha_quality=90, method=6)
+    Image.fromarray(out).resize(size, Image.LANCZOS).save(OUT / f"{name}.webp", quality=84, alpha_quality=90, method=6)
 
 
 def shadow(name: str) -> None:
     alpha = Image.open(ROOT / "art/cutouts" / f"{name}.png").getchannel("A").crop(KOI_BOX)
-    alpha.resize((488, 224), Image.LANCZOS).filter(ImageFilter.GaussianBlur(6)).save(
+    alpha.resize((488, 224), Image.LANCZOS).filter(ImageFilter.GaussianBlur(3.5)).save(
         OUT / f"{name}-shadow.webp", quality=80, method=6
     )
+
+
+# The first pads and lotuses are greyer than the newer ones; this brings them into line.
+FRESH = {"lily-pad-large": (0.80, 1.22, 0.62), "lily-pad-medium": (0.72, 1.24, 0.58), "lily-pad-small": (0.92, 1.24, 0.60),
+         "lotus-half-open": (0.95, 0.70, 0.82), "lotus-open": (0.95, 0.74, 0.86)}
 
 
 def floating(name: str, size: int) -> None:
     """Centre the piece in a square with a clear border, so it can turn and cast a soft shadow."""
     piece = Image.open(ROOT / "art/cutouts" / f"{name}.png").convert("RGBA")
     piece = piece.crop(piece.getchannel("A").point(lambda v: 255 if v > 20 else 0).getbbox())
+    if name in FRESH:
+        a = np.asarray(piece).astype(np.float32) / 255
+        mid = np.median(a[a[..., 3] > 0.9][:, :3], 0)
+        a[..., :3] = np.clip(mid * np.power(np.maximum(a[..., :3], 0) / mid, 1.35) * np.array(FRESH[name]) * 1.12, 0, 1)
+        piece = Image.fromarray((a * 255).round().astype("uint8"))
     inner = round(size * 0.84)
     piece.thumbnail((inner, inner), Image.LANCZOS)
     square = Image.new("RGBA", (size, size))
@@ -45,23 +107,24 @@ def floor() -> None:
     # Even out the light, so no part of the floor is brighter than another.
     low = np.asarray(src.filter(ImageFilter.GaussianBlur(160))).astype(np.float32)
     a = np.clip(a + (a.mean((0, 1)) - low) * 0.85, 0, 255).astype("uint8")
-    even = Image.fromarray(a)
-    even.filter(ImageFilter.GaussianBlur(2.2)).resize((1920, 1072), Image.LANCZOS).save(
+    # Take the grain off the stones but keep their edges crisp.
+    Image.fromarray(a).filter(ImageFilter.MedianFilter(3)).filter(ImageFilter.GaussianBlur(0.9)).resize((2200, 1228), Image.LANCZOS).filter(ImageFilter.UnsharpMask(1.5, 70, 2)).save(
         OUT / "floor.webp", quality=74, method=6
     )
-    even.filter(ImageFilter.GaussianBlur(13)).resize((960, 536), Image.LANCZOS).save(
-        OUT / "floor-soft.webp", quality=80, method=6
-    )
 
 
-koi("kohaku", 1464)
+for old in OUT.glob("floor-soft.webp"):
+    old.unlink()
+koi("kohaku", 1464, 0.17)
 for other in ("sanke", "showa", "ogon", "asagi", "bekko"):
-    koi(other, 1100)
+    koi(other, 1100, 0.11 if other == "asagi" else 0.20)
 for every in ("kohaku", "sanke", "showa", "ogon", "asagi", "bekko"):
     shadow(every)
 for piece, pixels in {
     "lily-pad-large": 720, "lily-pad-medium": 520, "lily-pad-small": 400,
-    "lotus-open": 480, "lotus-half-open": 380,
+    "lily-pad-broad": 640, "lily-pad-curled": 680, "lily-pad-fresh": 560, "lily-pad-young": 380, "lily-pad-trio": 480,
+    "lotus-golden": 520, "lotus-rosette": 460, "lotus-bud": 320,
+    "lotus-open": 400, "lotus-half-open": 380,
     "petal-1": 128, "petal-2": 128, "petal-3": 128, "petal-4": 128,
 }.items():
     floating(piece, pixels)

@@ -18,7 +18,8 @@ import { Floating, PIECES, type Ring } from "./floating";
 import { KoiView, koiStrip, overlay } from "./koi";
 import { clamp, seeded } from "./random";
 import { FISH, School } from "./school";
-import { floorFragment, floorVertex, MAX_RINGS, surfaceFragment } from "./water";
+import { Light } from "./light";
+import { floorFragment, floorVertex, surfaceFragment } from "./water";
 
 export type Mode = "night" | "day";
 
@@ -48,6 +49,8 @@ const POND_AREA = 160;
 const STEP = 1 / 60;
 /** 1 would just cover the water; larger makes the stones larger. */
 const STONE_SCALE = 2.06;
+/** Most tap ripples at once. */
+const MAX_RINGS = 4;
 /** How long a finger must stay before it counts as resting, in milliseconds. */
 const HOLD = 320;
 
@@ -59,8 +62,8 @@ export async function createPond(canvas: HTMLCanvasElement, options: PondOptions
 
   const shortSide = Math.min(canvas.clientWidth, canvas.clientHeight);
   const small = shortSide < 600;
-  const fish = FISH.slice(0, small ? 5 : 7);
-  const pieces = PIECES.filter((p) => !small || p.phone !== false);
+  const fish = FISH.slice(0, small ? 5 : 8);
+  const pieces = PIECES;
 
   const loader = new TextureLoader();
   const textures = new Map<string, Texture>();
@@ -74,7 +77,7 @@ export async function createPond(canvas: HTMLCanvasElement, options: PondOptions
     textures.set(name, texture);
   };
   const cutouts = new Set([...fish.map((f) => f.art), ...pieces.map((p) => p.art)]);
-  const plain = new Set(["floor", "floor-soft", ...fish.map((f) => `${f.art}-shadow`)]);
+  const plain = new Set(["floor", ...fish.map((f) => `${f.art}-shadow`)]);
   try {
     await Promise.all([...[...cutouts].map((n) => load(n, true)), ...[...plain].map((n) => load(n, false))]);
   } catch (error) {
@@ -84,18 +87,19 @@ export async function createPond(canvas: HTMLCanvasElement, options: PondOptions
   }
   const picture = (name: string) => textures.get(name) as Texture;
   const floor = picture("floor");
-  for (const t of [floor, picture("floor-soft")]) t.wrapS = t.wrapT = MirroredRepeatWrapping;
+  floor.wrapS = floor.wrapT = MirroredRepeatWrapping;
 
   const random = seeded(options.seed ?? Math.floor(Math.random() * 2 ** 32));
   let day = options.mode === "day" ? 1 : 0;
   let dayGoal = day;
   const half = new Vector2(1, 1);
-  const ringData = new Float32Array(MAX_RINGS * 3).fill(-1);
   const shared = {
     uTime: { value: random() * 200 },
     uDay: { value: day },
     uHalf: { value: half },
-    uRings: { value: ringData },
+    uWave: { value: random() * 200 },
+    uLight: { value: null as Texture | null },
+    uRipples: { value: null as Texture | null },
   };
 
   const scene = new Scene();
@@ -104,7 +108,6 @@ export async function createPond(canvas: HTMLCanvasElement, options: PondOptions
     uniforms: {
       ...shared,
       uFloor: { value: floor },
-      uFloorSoft: { value: picture("floor-soft") },
       uFloorSize: { value: new Vector2(1, 1) },
       uFloorTurn: { value: 0 },
     },
@@ -126,6 +129,9 @@ export async function createPond(canvas: HTMLCanvasElement, options: PondOptions
   scene.add(bed, top);
 
   const school = new School(fish, random);
+  const light = new Light(renderer, shared, school.koi);
+  shared.uLight.value = light.web.texture;
+  shared.uRipples.value = light.ripples.texture;
   const strip = koiStrip();
   const views = school.koi.map((swimmer, i) => {
     const { art: name, mirror = false, depth } = fish[i];
@@ -173,6 +179,7 @@ export async function createPond(canvas: HTMLCanvasElement, options: PondOptions
 
   function draw() {
     views.forEach((v) => v.sync());
+    light.draw(camera, rings);
     renderer.render(scene, camera);
   }
 
@@ -192,6 +199,7 @@ export async function createPond(canvas: HTMLCanvasElement, options: PondOptions
     top.scale.set(halfW, halfH, 1);
     half.set(halfW, halfH);
     school.setBounds(halfW, halfH);
+    light.resize(halfW, halfH, small);
     floats.forEach((f) => {
       f.place(halfW, halfH, clamp(Math.min(halfW, halfH * 1.2) / 5.6, 0.74, 1));
       f.update(0, shared.uTime.value, rings);
@@ -214,12 +222,10 @@ export async function createPond(canvas: HTMLCanvasElement, options: PondOptions
     shared.uDay.value = day;
     for (const ring of rings) ring.age += dt;
     while (rings.length && rings[0].age > 4.2) rings.shift();
-    for (let i = 0; i < MAX_RINGS; i++) {
-      const ring = rings[i];
-      ringData.set(ring ? [ring.x, ring.y, ring.age] : [0, 0, -1], i * 3);
-    }
-    top.visible = rings.length > 0;
+    // Light moves more slowly at night.
+    shared.uWave.value += dt * (0.55 + 0.45 * day);
     school.update(dt);
+    light.update(dt);
     for (const item of floats) item.update(dt, shared.uTime.value, rings);
   }
 
@@ -334,6 +340,7 @@ export async function createPond(canvas: HTMLCanvasElement, options: PondOptions
       listeners.abort();
       observer.disconnect();
       views.forEach((v) => v.dispose());
+      light.dispose();
       floats.forEach((f) => f.dispose());
       [strip, sheet, square, water, surface].forEach((x) => x.dispose());
       textures.forEach((t) => t.dispose());
