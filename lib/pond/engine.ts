@@ -14,8 +14,11 @@ import {
   WebGLRenderer,
   type Texture,
 } from "three";
-import { Koi } from "./koi";
-import { floorFragment, floorVertex } from "./water";
+import { Floating, PIECES, type Ring } from "./floating";
+import { KoiView, koiStrip, overlay } from "./koi";
+import { clamp, seeded } from "./random";
+import { FISH, School } from "./school";
+import { floorFragment, floorVertex, MAX_RINGS, surfaceFragment } from "./water";
 
 export type Mode = "night" | "day";
 
@@ -33,6 +36,8 @@ export type Pond = {
   setMode(mode: Mode, now?: boolean): void;
   start(): void;
   stop(): void;
+  /** Touch the water. Both numbers run from 0 to 1, from the top left. */
+  tap(x: number, y: number): void;
   /** Move time on by hand, then draw. Used for recordings. */
   advance(seconds: number, draw?: boolean): void;
   dispose(): void;
@@ -40,18 +45,11 @@ export type Pond = {
 
 /** The visible water always has this area, so a koi feels the same size on any screen. */
 const POND_AREA = 160;
-const KOI_LENGTH = 4.7;
 const STEP = 1 / 60;
-
-function seeded(seed: number) {
-  let s = seed >>> 0;
-  return () => {
-    s = (s + 0x6d2b79f5) >>> 0;
-    let t = Math.imul(s ^ (s >>> 15), 1 | s);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
+/** 1 would just cover the water; larger makes the stones larger. */
+const STONE_SCALE = 2.06;
+/** How long a finger must stay before it counts as resting, in milliseconds. */
+const HOLD = 320;
 
 export async function createPond(canvas: HTMLCanvasElement, options: PondOptions = {}): Promise<Pond> {
   const art = options.art ?? ((file: string) => `/pond/${file}`);
@@ -59,40 +57,45 @@ export async function createPond(canvas: HTMLCanvasElement, options: PondOptions
   // The pictures are already in screen colours, so nothing converts them.
   renderer.outputColorSpace = LinearSRGBColorSpace;
 
+  const shortSide = Math.min(canvas.clientWidth, canvas.clientHeight);
+  const small = shortSide < 600;
+  const fish = FISH.slice(0, small ? 5 : 7);
+  const pieces = PIECES.filter((p) => !small || p.phone !== false);
+
   const loader = new TextureLoader();
-  const load = async (file: string, premultiply = false): Promise<Texture> => {
-    const texture = await loader.loadAsync(art(file));
+  const textures = new Map<string, Texture>();
+  const load = async (name: string, premultiply: boolean) => {
+    const texture = await loader.loadAsync(art(`${name}.webp`));
     texture.colorSpace = NoColorSpace;
     texture.premultiplyAlpha = premultiply;
     texture.minFilter = LinearMipmapLinearFilter;
     texture.magFilter = LinearFilter;
     texture.anisotropy = Math.min(4, renderer.capabilities.getMaxAnisotropy());
-    return texture;
+    textures.set(name, texture);
   };
-  let textures: Texture[];
+  const cutouts = new Set([...fish.map((f) => f.art), ...pieces.map((p) => p.art)]);
+  const plain = new Set(["floor", "floor-soft", ...fish.map((f) => `${f.art}-shadow`)]);
   try {
-    textures = await Promise.all([
-      load("floor.webp"),
-      load("floor-soft.webp"),
-      load("kohaku.webp", true),
-      load("kohaku-shadow.webp"),
-    ]);
+    await Promise.all([...[...cutouts].map((n) => load(n, true)), ...[...plain].map((n) => load(n, false))]);
   } catch (error) {
+    textures.forEach((t) => t.dispose());
     renderer.dispose();
     throw error;
   }
-  const [floor, floorSoft, skin, shade] = textures;
-  for (const t of [floor, floorSoft]) t.wrapS = t.wrapT = MirroredRepeatWrapping;
+  const picture = (name: string) => textures.get(name) as Texture;
+  const floor = picture("floor");
+  for (const t of [floor, picture("floor-soft")]) t.wrapS = t.wrapT = MirroredRepeatWrapping;
 
-  const seed = options.seed ?? Math.floor(Math.random() * 2 ** 32);
-  const random = seeded(seed);
+  const random = seeded(options.seed ?? Math.floor(Math.random() * 2 ** 32));
   let day = options.mode === "day" ? 1 : 0;
   let dayGoal = day;
-
+  const half = new Vector2(1, 1);
+  const ringData = new Float32Array(MAX_RINGS * 3).fill(-1);
   const shared = {
     uTime: { value: random() * 200 },
     uDay: { value: day },
-    uHalf: { value: new Vector2(1, 1) },
+    uHalf: { value: half },
+    uRings: { value: ringData },
   };
 
   const scene = new Scene();
@@ -101,7 +104,7 @@ export async function createPond(canvas: HTMLCanvasElement, options: PondOptions
     uniforms: {
       ...shared,
       uFloor: { value: floor },
-      uFloorSoft: { value: floorSoft },
+      uFloorSoft: { value: picture("floor-soft") },
       uFloorSize: { value: new Vector2(1, 1) },
       uFloorTurn: { value: 0 },
     },
@@ -110,27 +113,73 @@ export async function createPond(canvas: HTMLCanvasElement, options: PondOptions
     depthTest: false,
     depthWrite: false,
   });
-  const plane = new Mesh(new PlaneGeometry(2, 2), water);
-  scene.add(plane);
+  const surface = new ShaderMaterial({
+    ...overlay,
+    uniforms: shared,
+    vertexShader: floorVertex,
+    fragmentShader: surfaceFragment,
+  });
+  const sheet = new PlaneGeometry(2, 2);
+  const bed = new Mesh(sheet, water);
+  const top = new Mesh(sheet, surface);
+  top.renderOrder = 4;
+  scene.add(bed, top);
 
-  const koi = new Koi(skin, shade, shared, { length: KOI_LENGTH, random });
-  scene.add(koi.group);
+  const school = new School(fish, random);
+  const strip = koiStrip();
+  const views = school.koi.map((swimmer, i) => {
+    const { art: name, mirror = false, depth } = fish[i];
+    // Koi nearer the surface are drawn later, so they pass over the deeper ones.
+    const view = new KoiView(swimmer, strip, picture(name), picture(`${name}-shadow`), shared, {
+      mirror,
+      order: 1 - depth,
+    });
+    scene.add(view.shade, view.body);
+    return view;
+  });
 
+  const square = new PlaneGeometry(1, 1);
+  const floats = pieces.map((piece, i) => {
+    const item = new Floating(piece, square, picture(piece.art), shared, i, random);
+    scene.add(item.shade, item.body);
+    return item;
+  });
+
+  const rings: Ring[] = [];
   let frame = 0;
   let last = 0;
   let owed = 0;
   let running = false;
 
+  // If frames keep arriving late, draw slightly less sharply rather than less smoothly.
+  let sharpness = 1;
+  let typical = 1 / 60;
+  let settled = 0;
+  function keepPace(seconds: number) {
+    if (seconds > 0.1) return;
+    typical += (seconds - typical) * 0.03;
+    settled++;
+    if (settled < 90 || typical < 1 / 40 || sharpness < 0.75) return;
+    sharpness *= 0.85;
+    settled = 0;
+    typical = 1 / 60;
+    fitPixels();
+  }
+
+  function fitPixels() {
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2) * sharpness);
+    renderer.setSize(canvas.clientWidth || 1, canvas.clientHeight || 1, false);
+  }
+
   function draw() {
-    koi.pose();
+    views.forEach((v) => v.sync());
     renderer.render(scene, camera);
   }
 
   function resize() {
     const width = canvas.clientWidth || 1;
     const height = canvas.clientHeight || 1;
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
-    renderer.setSize(width, height, false);
+    fitPixels();
     const aspect = width / height;
     const halfW = Math.sqrt(POND_AREA * aspect) / 2;
     const halfH = halfW / aspect;
@@ -139,17 +188,22 @@ export async function createPond(canvas: HTMLCanvasElement, options: PondOptions
     camera.top = halfH;
     camera.bottom = -halfH;
     camera.updateProjectionMatrix();
-    plane.scale.set(halfW, halfH, 1);
-    shared.uHalf.value.set(halfW, halfH);
-    koi.setRange(halfW, halfH);
+    bed.scale.set(halfW, halfH, 1);
+    top.scale.set(halfW, halfH, 1);
+    half.set(halfW, halfH);
+    school.setBounds(halfW, halfH);
+    floats.forEach((f) => {
+      f.place(halfW, halfH, clamp(Math.min(halfW, halfH * 1.2) / 5.6, 0.74, 1));
+      f.update(0, shared.uTime.value, rings);
+    });
     // Cover the water with the stones; turn the picture on tall screens.
     const tall = aspect < 1;
     const long = tall ? halfH : halfW;
     const short = tall ? halfW : halfH;
     const { width: stoneW, height: stoneH } = floor.image as HTMLImageElement;
-    const picture = stoneW / stoneH;
-    const size = Math.max(long * 2, short * 2 * picture) * 1.03;
-    water.uniforms.uFloorSize.value.set(size, size / picture);
+    const shape = stoneW / stoneH;
+    const size = Math.max(long * 2, short * 2 * shape) * STONE_SCALE;
+    water.uniforms.uFloorSize.value.set(size, size / shape);
     water.uniforms.uFloorTurn.value = tall ? 1 : 0;
     if (!running) draw();
   }
@@ -158,13 +212,22 @@ export async function createPond(canvas: HTMLCanvasElement, options: PondOptions
     shared.uTime.value += dt;
     day += (dayGoal - day) * (1 - Math.exp(-dt / 0.9));
     shared.uDay.value = day;
-    koi.update(dt);
+    for (const ring of rings) ring.age += dt;
+    while (rings.length && rings[0].age > 4.2) rings.shift();
+    for (let i = 0; i < MAX_RINGS; i++) {
+      const ring = rings[i];
+      ringData.set(ring ? [ring.x, ring.y, ring.age] : [0, 0, -1], i * 3);
+    }
+    top.visible = rings.length > 0;
+    school.update(dt);
+    for (const item of floats) item.update(dt, shared.uTime.value, rings);
   }
 
   function loop(now: number) {
     frame = requestAnimationFrame(loop);
     // After a hidden tab or a stall, carry on from here rather than jump ahead.
     owed += Math.min((now - last) / 1000, 0.1);
+    keepPace((now - last) / 1000);
     last = now;
     while (owed >= STEP) {
       tick(STEP);
@@ -173,10 +236,70 @@ export async function createPond(canvas: HTMLCanvasElement, options: PondOptions
     draw();
   }
 
+  const inPond = (x: number, y: number) => ({ x: (x * 2 - 1) * half.x, y: (1 - y * 2) * half.y });
+
+  function tap(x: number, y: number) {
+    if (options.still) return;
+    const at = inPond(x, y);
+    if (rings.length === MAX_RINGS) rings.shift();
+    rings.push({ ...at, age: 0 });
+    school.startle(at.x, at.y);
+  }
+
+  // A mouse counts as a visitor while it is over the water; a finger only once it rests there.
+  let press: { id: number; x: number; y: number; since: number; timer: number } | null = null;
+  const share = (e: PointerEvent) => {
+    const box = canvas.getBoundingClientRect();
+    return { x: (e.clientX - box.left) / box.width, y: (e.clientY - box.top) / box.height };
+  };
+  const visit = (e: PointerEvent) => {
+    const at = share(e);
+    school.visitor = inPond(at.x, at.y);
+  };
+  const leave = () => {
+    school.visitor = null;
+  };
+  const onDown = (e: PointerEvent) => {
+    if (!e.isPrimary || e.button !== 0) return;
+    if (press) clearTimeout(press.timer);
+    const timer = e.pointerType === "mouse" ? 0 : window.setTimeout(() => visit(e), HOLD);
+    press = { id: e.pointerId, x: e.clientX, y: e.clientY, since: e.timeStamp, timer };
+  };
+  const onMove = (e: PointerEvent) => {
+    if (e.pointerType === "mouse") return visit(e);
+    if (press?.id === e.pointerId && e.timeStamp - press.since > HOLD) visit(e);
+  };
+  const onUp = (e: PointerEvent) => {
+    if (press?.id !== e.pointerId) return;
+    clearTimeout(press.timer);
+    const quick = e.pointerType === "mouse" || e.timeStamp - press.since < HOLD;
+    if (quick && Math.hypot(e.clientX - press.x, e.clientY - press.y) < 12) {
+      const at = share(e);
+      tap(at.x, at.y);
+    }
+    press = null;
+    if (e.pointerType !== "mouse") leave();
+  };
+  const onCancel = () => {
+    if (press) clearTimeout(press.timer);
+    press = null;
+    leave();
+  };
+  const listeners = new AbortController();
+  const { signal } = listeners;
+  if (!options.still) {
+    canvas.addEventListener("pointerdown", onDown, { signal });
+    canvas.addEventListener("pointermove", onMove, { signal });
+    canvas.addEventListener("pointerup", onUp, { signal });
+    canvas.addEventListener("pointercancel", onCancel, { signal });
+    canvas.addEventListener("pointerleave", onCancel, { signal });
+    canvas.addEventListener("contextmenu", (e) => press && e.preventDefault(), { signal });
+  }
+
   const observer = new ResizeObserver(resize);
   observer.observe(canvas);
   resize();
-  // Begin mid-swim, so nobody sees the fish wake up.
+  // Begin mid-swim, so nobody sees the koi wake up.
   for (let i = 0; i < 480; i++) tick(STEP);
 
   return {
@@ -198,6 +321,7 @@ export async function createPond(canvas: HTMLCanvasElement, options: PondOptions
       running = false;
       cancelAnimationFrame(frame);
     },
+    tap,
     advance(seconds, andDraw = true) {
       const steps = Math.round(seconds / STEP);
       for (let i = 0; i < steps; i++) tick(STEP);
@@ -206,10 +330,12 @@ export async function createPond(canvas: HTMLCanvasElement, options: PondOptions
     dispose() {
       running = false;
       cancelAnimationFrame(frame);
+      if (press) clearTimeout(press.timer);
+      listeners.abort();
       observer.disconnect();
-      koi.dispose();
-      plane.geometry.dispose();
-      water.dispose();
+      views.forEach((v) => v.dispose());
+      floats.forEach((f) => f.dispose());
+      [strip, sheet, square, water, surface].forEach((x) => x.dispose());
       textures.forEach((t) => t.dispose());
       renderer.dispose();
     },

@@ -3,7 +3,7 @@
 A calm, full-screen koi pond on the web, and a kind little community space.
 On a good day you leave a fish. On a bad day a fish finds you.
 
-**Status:** plan approved 22 December 2026. Step 1 is done. Step 2 is done: all six koi are final, in `art/cutouts` (originals in `art/originals`). Earlier versions are in the git history. Step 3 is done: all ten pond pieces are approved, with the half-open lotus redone once. Steps 4 to 7 are built for the first koi: the site, the water at night and by day, and one Kohaku. Waiting for approval at the step 7 check.
+**Status:** plan approved 22 December 2026. Step 1 is done. Step 2 is done: all six koi are final, in `art/cutouts` (originals in `art/originals`). Earlier versions are in the git history. Step 3 is done: all ten pond pieces are approved, with the half-open lotus redone once. Steps 4 to 7 are approved. Steps 8 and 9 are built: seven koi (five on phones), curiosity, taps with ripples, lily pads, lotuses and petals. Waiting for approval at the step 8 check.
 
 ## 1. What the visitor sees
 

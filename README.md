@@ -19,7 +19,8 @@ Then open http://localhost:3000.
 ## Where things are
 
 - `app/`, `components/`: the Next.js page
-- `lib/pond/`: the pond itself (`engine.ts` runs it, `water.ts` draws the water, `koi.ts` swims and bends the fish)
+- `lib/pond/`: the pond itself. `engine.ts` runs it, `water.ts` draws the water, `school.ts` lists the koi, `swim.ts` decides how they move, `koi.ts` draws them, `floating.ts` has the pads, lotuses and petals
+- `npm run test:swim`: watches the koi for hours of pond time and reports any that leave, bunch up, get stuck or circle
 - `art/`: full-size art, never served
 - `public/pond/`: small web versions, made with `python3 scripts/make-web-art.py`
 - `npm run preview`: packs the pond into `preview/dist` for a private preview link

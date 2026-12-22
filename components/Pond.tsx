@@ -40,7 +40,7 @@ export default function Pond() {
 
   return (
     <div className="pond" data-mode={mode}>
-      <canvas ref={canvas} role="img" aria-label="A koi swimming slowly in a quiet pond" />
+      <canvas ref={canvas} role="img" aria-label="Koi swimming slowly in a quiet pond with lily pads and lotus flowers" />
       <button
         type="button"
         className="test-switch"
