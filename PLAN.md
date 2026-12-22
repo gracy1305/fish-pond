@@ -1,0 +1,122 @@
+# Fish Pond: plan
+
+A calm, full-screen koi pond on the web, and a kind little community space.
+On a good day you leave a fish. On a bad day a fish finds you.
+
+**Status:** waiting for approval. No images generated, no website code written.
+
+## 1. What the visitor sees
+
+The page opens on the pond, koi already swimming, with one question: **"How's today?"**
+
+| Answer | What happens |
+|---|---|
+| **Heavy** | The water dims and slows. One koi swims up with a kind note. Nothing is asked of the visitor: no tap, no form, no follow-up question. A small, quiet link leads to support resources. |
+| **Okay** | The question fades. Drift and watch. Tap a koi to read its note. |
+| **Good** | The light warms. Pick a koi, pick a kind note, release it for someone else. |
+
+**Not in version one:** drawing, free typing, accounts, comments, likes, visitor counts.
+
+**Words:** you write every note. Until then, the site uses entries clearly marked `PLACEHOLDER`, and it does not launch with any left in.
+
+## 2. Look
+
+- Photo-real koi seen from directly above, with sheer fins.
+- Deep teal water at night, milky jade by day.
+- The hero is a white and orange Kohaku, for the balance of bright and calm.
+- Quiet, premium, spacious: a lot of open water and very little text.
+- No sparkles, glow, script fonts or clutter.
+- The mood images are for feeling only. They are never copied, uploaded to Higgsfield, added to this repository or shown on the site.
+
+## 3. Art and exact cost
+
+Higgsfield, `gpt_image_2_6`, high quality, 2k, PNG, one result per image.
+Prices are live Higgsfield quotes from 22 December 2026. Every shape quoted (1:1, 3:2, 16:9, 21:9) cost the same. I will quote again just before generating.
+
+| # | Image | Shape | Background | Credits |
+|---|---|---|---|---|
+| 1 | Koi: Kohaku (hero), white with orange | 16:9 | transparent | 2 |
+| 2 | Koi: Showa, black with red and white | 16:9 | transparent | 2 |
+| 3 | Koi: Sanke, white with red and small black marks | 16:9 | transparent | 2 |
+| 4 | Koi: Bekko, white with black marks | 16:9 | transparent | 2 |
+| 5 | Koi: Ogon, one solid soft metallic colour | 16:9 | transparent | 2 |
+| 6 | Koi: Asagi, blue-grey net pattern with red edges | 16:9 | transparent | 2 |
+| 7 | Lily pad A, large | 1:1 | transparent | 2 |
+| 8 | Lily pad B, medium | 1:1 | transparent | 2 |
+| 9 | Lily pad C, small | 1:1 | transparent | 2 |
+| 10 | Lotus A, open | 1:1 | transparent | 2 |
+| 11 | Lotus B, half open | 1:1 | transparent | 2 |
+| 12 | Petal A | 1:1 | transparent | 2 |
+| 13 | Petal B | 1:1 | transparent | 2 |
+| 14 | Petal C | 1:1 | transparent | 2 |
+| 15 | Petal D | 1:1 | transparent | 2 |
+| 16 | Pebble floor | 16:9 | **opaque** | 2 |
+| | **Total, 16 images** | | | **32** |
+
+Balance: 160 credits. After one pass: **128**.
+
+- **Redos cost 2 credits each**, and I ask before every one.
+- **The pebble floor is the one exception to "transparent background".** It fills the whole screen, so there is nothing to see through. The price is the same.
+
+**Every koi image must have:** a view from directly above, a straight body with the head pointing right, fins open, the whole fish in frame, even soft light, and no water, shadow or text. The code adds the bend, shadow and water, so a fish that is already curved will not swim properly.
+
+One set of art covers night and day. The water shader changes the colour.
+
+## 4. How it is built
+
+- **Next.js** with TypeScript. The question, notes and buttons are ordinary page text, so they load first and work with screen readers.
+- **Three.js** for the WebGL pond, loaded after the first text appears.
+- **Koi:** each image sits on a flexible strip, and a wave runs from head to tail. They gather gently toward the cursor and scatter when tapped. The six images are reused at different sizes and speeds to fill the pond.
+- **On touch screens** there is no cursor, so koi gather toward a resting finger.
+- **Tapping a koi in "okay"** opens its note first. The other koi scatter; the chosen one stays so it can be read.
+- **Reduced motion:** a still pond with soft fades. No scattering, ripples or drifting camera. Every note can still be reached.
+- **Without a mouse:** every koi and note can be reached by keyboard. If WebGL is unavailable, a still pond appears and everything still works.
+- **Speed targets, mid-range phone:** question visible within 2.5 seconds, steady 30 frames per second or better, under 1.5 MB on first load. Fewer koi and simpler water on slower phones.
+- **Privacy:** answers to "How's today?" are never stored or tracked.
+
+## 5. Build steps
+
+Each step is one small commit. I stop at every **CHECK** for your OK.
+
+**A. Art**
+1. Generate the Kohaku only (2 credits). Confirm it downloads into the project.
+   **CHECK: is this the right fish?**
+2. Generate the other five koi to match it (10 credits). **CHECK**
+3. Generate the lily pads, lotuses, petals and floor (20 credits). **CHECK**
+4. Make small web versions. Keep the originals in the repository, out of the site's download.
+
+**B. The pond**
+
+5. Set up an empty Next.js site that runs and builds.
+6. Water: pebble floor, gentle movement, and night and day colours.
+7. One Kohaku that bends as it swims. **CHECK: does it feel alive and calm?**
+8. All six koi, with gathering and scattering.
+9. Lily pads, lotuses, petals and soft shadows.
+10. Test on phone sizes, then tune speed, reduced motion and the no-WebGL version. **CHECK**
+
+**C. The three answers**
+
+11. The opening question and typography.
+12. Okay: tap a koi, read its note.
+13. Heavy: dim, slow, one koi arrives with a note, plus the support link.
+14. Good: warm light, pick a koi, pick a note, release. Saved on this device only for now.
+15. Add your real notes and support link. Check keyboard, screen reader and contrast. **CHECK**
+
+**D. Sharing, last**
+
+16. Shared database. It stores only which koi, which note and when. No names and no typed text.
+17. Released koi reach other visitors, with a limit on how many one visitor can release.
+18. Put it online. **CHECK before it goes public**
+
+Until step 17, a released fish cannot reach anyone else, so the site should not open to the public before then.
+
+## 6. Decisions for you
+
+None of these block step 1. My suggestion is used unless you say otherwise.
+
+| Question | My suggestion | Needed by |
+|---|---|---|
+| What sets night or day? | The visitor's local time sets the opening. Heavy then dims it and good warms it. | Step 6 |
+| Which support resources, and for which countries? | You choose. A reputable international directory suits a worldwide audience better than one country's line. | Step 15 |
+| How many notes? | About 12 for heavy days and 24 for the rest, one or two short sentences each. | Step 15 |
+| Which database and host? | Choose at step 16, once the rest works. | Step 16 |
