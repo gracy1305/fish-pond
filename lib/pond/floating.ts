@@ -63,7 +63,16 @@ export const PIECES: Piece[] = [
 /** The picture's clear border, so a size means the visible piece. */
 const BORDER = 1 / 0.84;
 
-export type Ring = { x: number; y: number; age: number };
+export type Ring = {
+  x: number;
+  y: number;
+  age: number;
+  /** Runs faster than an ordinary ripple; 1 if left out. */
+  pace?: number;
+};
+
+/** How long an ordinary ripple takes to reach something. */
+export const reaches = (distance: number) => (2.1 - Math.sqrt(Math.max(4.41 - 0.48 * Math.max(distance - 0.15, 0), 0))) / 0.24;
 
 /** A pad, lotus or petal that floats, turns very slowly and rocks when a ripple passes. */
 export class Floating {

@@ -94,8 +94,8 @@ export class Swimmer {
 
   /** 0 in its usual water, 1 gone into the dark below. */
   sunk = 0;
-  /** Where it comes up again after a dive. */
-  private surfacing: { x: number; y: number; heading: number } | null = null;
+  /** 0 not there yet, 1 fully there. */
+  shown = 1;
   private guide: Guide | null = null;
   private along = 0;
 
@@ -164,11 +164,6 @@ export class Swimmer {
     this.turning = this.wound = 0;
     this.velocityX = this.velocityY = 0;
     this.bends.fill(0);
-  }
-
-  /** Sink out of sight, and come up somewhere else. */
-  dive(to: { x: number; y: number; heading: number }) {
-    this.surfacing = to;
   }
 
   /** Turn toward a point a little further along the curve. */
@@ -546,12 +541,6 @@ export class Swimmer {
       this.nextPlan = 0;
     }
     this.fright *= Math.exp(-dt / 0.95);
-    this.sunk = clamp(this.sunk + (this.surfacing ? dt / 0.7 : -dt / 1.8), 0, 1);
-    if (this.surfacing && this.sunk === 1) {
-      this.place(this.surfacing.x, this.surfacing.y, this.surfacing.heading);
-      this.surfacing = null;
-      this.follow(null);
-    }
 
     if (!this.guide) this.notice(company);
     if (t > this.moodEnds) this.pickMood();

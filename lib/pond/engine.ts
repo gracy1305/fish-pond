@@ -19,6 +19,7 @@ import { KoiView, koiStrip, overlay } from "./koi";
 import { clamp, seeded } from "./random";
 import { FISH, roomFor, School } from "./school";
 import { Light } from "./light";
+import { Shoal } from "./shoal";
 import { Opening, type Phase } from "./opening";
 import { floorFragment, floorVertex, surfaceFragment } from "./water";
 import { Words } from "./words";
@@ -156,12 +157,20 @@ export async function createPond(canvas: HTMLCanvasElement, options: PondOptions
   });
 
   const rings: Ring[] = [];
-  const ripple = (x: number, y: number) => {
+  const ripple = (x: number, y: number, pace = 1) => {
     if (rings.length === MAX_RINGS) rings.shift();
-    rings.push({ x, y, age: 0 });
+    rings.push({ x, y, age: 0, pace });
   };
-  const words = options.words && new Words(options.words.root, canvas, scene, shared);
-  const opening = words ? new Opening(school, words, options.still ? () => {} : options.words!.onPhase, ripple) : null;
+  const words = options.words && new Words(options.words.root, canvas, picture("petal-4").image as HTMLImageElement, scene, shared);
+  // The letters become these when someone answers. The Ogon lends its shape, in other colours.
+  const shoal = words && new Shoal(Math.min(...school.koi.map((k) => k.length)) / 3);
+  const smallStrip = koiStrip(4, 10);
+  const smallViews = (shoal?.koi ?? []).map((k, i) => {
+    const view = new KoiView(k, smallStrip, picture("ogon"), picture("ogon-shadow"), shared, { mirror: i % 2 > 0, order: -10 + i * 0.1, tint: shoal!.tints[i] });
+    scene.add(view.shade, view.body);
+    return view;
+  });
+  const opening = words && shoal ? new Opening(school, words, shoal, options.still ? () => {} : options.words!.onPhase, ripple) : null;
   let frame = 0;
   let last = 0;
   let owed = 0;
@@ -190,6 +199,7 @@ export async function createPond(canvas: HTMLCanvasElement, options: PondOptions
 
   function draw() {
     views.forEach((v) => v.sync());
+    if (shoal) smallViews.forEach((v) => (shoal.out ? v.sync() : v.hide()));
     light.draw(camera, rings, opening?.rings);
     renderer.render(scene, camera);
   }
@@ -232,13 +242,14 @@ export async function createPond(canvas: HTMLCanvasElement, options: PondOptions
     shared.uTime.value += dt;
     day += (dayGoal - day) * (1 - Math.exp(-dt / 0.9));
     shared.uDay.value = day;
-    for (const ring of rings) ring.age += dt;
+    for (const ring of rings) ring.age += dt * (ring.pace ?? 1);
     while (rings.length && rings[0].age > 4.2) rings.shift();
     // Light moves more slowly at night.
     shared.uWave.value += dt * (0.55 + 0.45 * day);
     school.update(dt);
     light.update(dt);
     words?.update(dt);
+    shoal?.update(dt);
     if (warm) opening?.update(dt);
     for (const item of floats) item.update(dt, shared.uTime.value, rings);
   }
@@ -325,6 +336,8 @@ export async function createPond(canvas: HTMLCanvasElement, options: PondOptions
   // With words to come, they first settle around the empty middle.
   for (let i = 0; i < (opening ? 1500 : 480); i++) tick(STEP);
   warm = true;
+  // Ready before they are needed, so nothing stutters when someone answers.
+  renderer.compile(scene, camera);
   opening?.begin();
 
   return {
@@ -359,11 +372,11 @@ export async function createPond(canvas: HTMLCanvasElement, options: PondOptions
       if (press) clearTimeout(press.timer);
       listeners.abort();
       observer.disconnect();
-      views.forEach((v) => v.dispose());
+      [...views, ...smallViews].forEach((v) => v.dispose());
       light.dispose();
       words?.dispose();
       floats.forEach((f) => f.dispose());
-      [strip, sheet, square, water, surface].forEach((x) => x.dispose());
+      [strip, smallStrip, sheet, square, water, surface].forEach((x) => x.dispose());
       textures.forEach((t) => t.dispose());
       renderer.dispose();
     },

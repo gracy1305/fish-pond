@@ -1,5 +1,5 @@
 import type { Mode, Pond } from "./engine";
-import type { Phase } from "./opening";
+import { PATIENCE, RETURN, type Phase } from "./opening";
 import type { Choice, Line } from "./words";
 
 /** Remembers only that someone has been here, so the opening can be shorter. Never an answer. */
@@ -73,13 +73,15 @@ export async function openPage(root: HTMLElement, options: PageOptions = {}) {
     root.dataset.phase = next;
   };
   show("arriving");
+  const petal = options.art ? options.art("petal-4.webp") : "/pond/petal-4.webp";
+  root.style.setProperty("--petal", `url("${new URL(petal, location.href)}")`);
 
   // Without moving water the same words simply fade in and out, and a timer does the waiting.
   let patience = 0;
   const plain = {
     wait() {
       clearTimeout(patience);
-      patience = later(20, () => (root.querySelector("[data-choice]:is(:hover, :focus)") ? plain.wait() : show("resting")));
+      patience = later(PATIENCE, () => (root.querySelector("[data-choice]:is(:hover, :focus)") ? plain.wait() : show("resting")));
     },
     ask(delay: number) {
       later(delay, () => {
@@ -94,8 +96,10 @@ export async function openPage(root: HTMLElement, options: PageOptions = {}) {
     choose() {
       clearTimeout(patience);
       show("gone");
+      patience = later(RETURN, () => show("resting"));
     },
     again() {
+      clearTimeout(patience);
       show("arriving");
       plain.ask(0.3);
     },
@@ -148,11 +152,12 @@ export async function openPage(root: HTMLElement, options: PageOptions = {}) {
     if (!water() && !(e.target instanceof HTMLButtonElement)) plain.skip();
   }, { signal });
   try {
-    const size = getComputedStyle(line("question")).font;
+    const styled = (e: Element) => document.fonts.load(getComputedStyle(e).font, "How’s today?").catch(() => []);
     const [{ createPond }] = await Promise.all([
       // Three.js loads after the page itself, so the page never waits for it.
       import("./engine"),
-      document.fonts.load(size, "How’s today?").catch(() => []),
+      styled(line("question")),
+      styled(line("question").querySelector("em") as Element),
     ]);
     if (closed) return { close, pond: null };
     const made = await createPond(canvas, {
@@ -175,6 +180,6 @@ export async function openPage(root: HTMLElement, options: PageOptions = {}) {
     if (closed) return { close, pond: null };
     console.warn("The pond could not start, showing still water.", error);
   }
-  if (!water()) plain.ask(brief || !pond ? 0.6 : 1.6);
+  if (!water()) plain.ask(0.6);
   return { close, pond };
 }

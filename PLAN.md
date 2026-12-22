@@ -3,7 +3,7 @@
 A calm, full-screen koi pond on the web, and a kind little community space.
 On a good day you leave a fish. On a bad day a fish finds you.
 
-**Status:** plan approved 22 December 2026. Steps 1 to 9 and the look are approved. Step 11, the opening question, is built and waiting for approval. Choosing an answer only shows the pond for now. Still open from step 10: speed on a real phone. The long swim test passes on every screen size. All art is final, in `art/cutouts` (originals in `art/originals`).
+**Status:** plan approved 22 December 2026. Steps 1 to 9 and the look are approved. Step 11, the opening question, now has its final lettering, a faster arrival and letters that turn into koi, and is waiting for approval. Choosing an answer only shows the pond for now. Still open from step 10: speed on a real phone. The long swim test passes on every screen size. All art is final, in `art/cutouts` (originals in `art/originals`).
 
 ## 1. What the visitor sees
 
@@ -113,11 +113,11 @@ Each step is one small commit. I stop at every **CHECK** for your OK.
 
 **C. The three answers**
 
-11. The opening question, in ivory Cormorant Garamond. **Built, waiting for approval**
-    - The middle starts empty. The Kohaku crosses it, and "How's today?" surfaces behind its tail. Then heavy, okay and good.
-    - Koi swim around the words. A tap skips the arrival: a Kohaku already on its way dives and comes up beyond the words.
-    - Returning visitors get a shorter version. The browser remembers only that they have been here.
-    - After about 20 quiet seconds the question sinks to a small line at the bottom, which brings it back.
+11. The opening question, in Instrument Serif. "How's" is ivory; "today?" is italic in the colours of the Kohaku; the apostrophe is a lotus petal. **Built, waiting for approval**
+    - The Kohaku is already near the middle. The words surface as it swims past, and its orange washes into "today?". Readable by 4 seconds, choices by 5, sooner for returning visitors. The browser remembers only that they have been here.
+    - Koi swim around the words. A tap hurries the arrival.
+    - When someone answers, the ripple turns ten letters into ten small koi, which school together, spread out and fade. The petal floats away. The Ogon's picture lends its shape, in the letters' colours, so there are no new images.
+    - If nobody answers for about 20 seconds, the question sinks, with no koi. The small question at the bottom brings it back. After an answer it returns in about a minute.
 12. Okay: tap a koi, read its note.
 13. Heavy: dim, slow, one koi arrives with a note, plus the support link.
 14. Good: warm light, pick a koi, pick a note, release. Saved on this device only for now.

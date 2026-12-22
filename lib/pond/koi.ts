@@ -8,6 +8,7 @@ import {
   OneMinusSrcAlphaFactor,
   ShaderMaterial,
   SrcColorFactor,
+  Vector4,
   ZeroFactor,
   type IUniform,
   type Texture,
@@ -57,21 +58,22 @@ export const overlay = {
   blendDst: OneMinusSrcAlphaFactor,
 } as const;
 
-/** One flexible strip shared by every koi; the bending happens on the graphics card. */
-export function koiStrip() {
-  const count = (COLUMNS + 1) * (ROWS + 1);
+/** One flexible strip shared by every koi; the bending happens on the graphics card. Small koi need fewer points. */
+export function koiStrip(skip = 1, rows = ROWS) {
+  const columns = COLUMNS / skip;
+  const count = (columns + 1) * (rows + 1);
   const place = new Float32Array(count * 4);
   const uv = new Float32Array(count * 2);
   const index: number[] = [];
-  for (let c = 0; c <= COLUMNS; c++) {
-    const u = columnPlace(c);
-    for (let r = 0; r <= ROWS; r++) {
-      const i = c * (ROWS + 1) + r;
-      const v = ((0.5 - r / ROWS) * FRAME.height + FRAME.spine - FRAME.height / 2) / FRAME.body;
-      place.set([c, u, v, halfWidth(u)], i * 4);
-      uv.set([1 - c / COLUMNS, 1 - r / ROWS], i * 2);
-      if (c < COLUMNS && r < ROWS) {
-        const n = i + ROWS + 1;
+  for (let c = 0; c <= columns; c++) {
+    const u = columnPlace(c * skip);
+    for (let r = 0; r <= rows; r++) {
+      const i = c * (rows + 1) + r;
+      const v = ((0.5 - r / rows) * FRAME.height + FRAME.spine - FRAME.height / 2) / FRAME.body;
+      place.set([c * skip, u, v, halfWidth(u)], i * 4);
+      uv.set([1 - c / columns, 1 - r / rows], i * 2);
+      if (c < columns && r < rows) {
+        const n = i + rows + 1;
         index.push(i, n, i + 1, n, n + 1, i + 1);
       }
     }
@@ -95,7 +97,7 @@ export class KoiView {
     skin: Texture,
     shadow: Texture,
     shared: Record<string, IUniform>,
-    options: { mirror: boolean; order: number },
+    options: { mirror: boolean; order: number; tint?: Vector4 },
   ) {
     this.own = {
       uSpine: { value: swimmer.spine },
@@ -108,6 +110,9 @@ export class KoiView {
       uPace: { value: 1 },
       uLean: { value: 0 },
       uSunk: { value: 0 },
+      uShown: { value: 1 },
+      uFlow: { value: options.tint ? 1 : 0 },
+      uTint: { value: options.tint ?? new Vector4(1, 1, 1, 0) },
     };
     const make = (blend: typeof overlay | typeof shading, extra: Record<string, IUniform>, vertexShader: string, fragmentShader: string) =>
       new ShaderMaterial({
@@ -133,8 +138,13 @@ export class KoiView {
     this.own.uStroke.value = 0.2 + 0.8 * s.effort;
     this.own.uPace.value = clamp(s.speed / (1.05 * s.pace), 0, 1.5);
     this.own.uSunk.value = s.sunk;
-    this.shade.visible = this.body.visible = s.sunk < 0.995;
+    this.own.uShown.value = s.shown;
+    this.shade.visible = this.body.visible = s.sunk < 0.995 && s.shown > 0.005;
     this.own.uLean.value = clamp(s.turning * 1.6, -0.5, 0.5);
+  }
+
+  hide() {
+    this.shade.visible = this.body.visible = false;
   }
 
   dispose() {
@@ -147,7 +157,7 @@ export class KoiView {
 const bendChunk = /* glsl */ `
   attribute vec4 aPlace; // column, place along the body, place across it, half the body's width
   uniform vec3 uSpine[${COLUMNS + 1}];
-  uniform float uLength, uMirror, uBeat, uFinBeat, uStroke, uPace, uLean;
+  uniform float uLength, uMirror, uBeat, uFinBeat, uStroke, uPace, uLean, uFlow;
 
   vec2 bent() {
     vec3 spine = uSpine[int(aPlace.x + 0.5)];
@@ -174,6 +184,10 @@ const bendChunk = /* glsl */ `
     across += lobe * (0.011 * sin(uFinBeat * 1.3 - 2.2 * tail + side * 0.9) - 0.030 * uStroke * cos(wave - 0.8));
     back += lobe * 0.01 * sin(uFinBeat - 1.5 + side * 0.6);
 
+    // Small ones have longer, softer tails and fins, so they still read as koi.
+    across *= 1.0 + uFlow * (0.75 * tail + 0.22 * fin);
+    back += uFlow * (0.24 * tail * tail * (0.35 + smoothstep(0.0, 0.12, outward)) + 0.035 * loose);
+
     vec2 left = vec2(-sin(spine.z), cos(spine.z));
     vec2 behind = -vec2(cos(spine.z), sin(spine.z));
     return spine.xy + (left * across + behind * back) * uLength;
@@ -198,7 +212,8 @@ const koiFragment = /* glsl */ `
   varying vec2 vUv;
   varying vec2 vPond;
   uniform sampler2D uSkin;
-  uniform float uDepth, uSunk;
+  uniform float uDepth, uSunk, uShown;
+  uniform vec4 uTint; // a colour of its own, and how much of it
   ${waterChunk}
   void main() {
     vec4 skin = texture2D(uSkin, vUv); // premultiplied
@@ -213,9 +228,15 @@ const koiFragment = /* glsl */ `
     // Clear water does not fog the deeper koi; it dims them and takes their warmth.
     vec3 deep = mix(vec3(1.0), vec3(0.56, 0.70, 0.70), uDepth);
     vec3 color = skin.rgb * mix(night, day, uDay) * deep;
+    if (uTint.a > 0.0) {
+      // Only the light and dark of the scales and fins, in another colour.
+      float scale = smoothstep(0.22, 0.74, skin.g / skin.a);
+      vec3 own = uTint.rgb * mix(0.50, 1.08, scale) * skin.a;
+      color = mix(color, own * mix(vec3(1.0), mix(night, day, uDay), 0.4), uTint.a);
+    }
     // Diving, it takes on the colour of the water before it is gone.
     color = mix(color, mix(vec3(0.02, 0.13, 0.15), vec3(0.03, 0.27, 0.30), uDay) * skin.a, smoothstep(0.0, 0.8, uSunk));
-    gl_FragColor = vec4(min(color, vec3(skin.a)), skin.a) * (1.0 - smoothstep(0.35, 1.0, uSunk));
+    gl_FragColor = vec4(min(color, vec3(skin.a)), skin.a) * (1.0 - smoothstep(0.35, 1.0, uSunk)) * uShown;
   }
 `;
 
@@ -237,9 +258,9 @@ const shadowFragment = /* glsl */ `
   precision highp float;
   varying vec2 vUv;
   uniform sampler2D uShadow;
-  uniform float uDay, uSunk;
+  uniform float uDay, uSunk, uShown, uFlow;
   void main() {
-    float a = texture2D(uShadow, vUv).r * mix(0.72, 0.80, uDay) * (1.0 - uSunk);
+    float a = texture2D(uShadow, vUv).r * mix(0.72, 0.80, uDay) * (1.0 - uSunk) * uShown * (1.0 - 0.5 * uFlow);
     gl_FragColor = vec4(mix(vec3(1.0), vec3(0.04, 0.24, 0.28), a), 1.0);
   }
 `;

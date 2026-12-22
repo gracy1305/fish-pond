@@ -1,6 +1,7 @@
-import type { Ring } from "./floating";
+import { reaches, type Ring } from "./floating";
 import { clamp } from "./random";
 import type { School } from "./school";
+import type { Shoal } from "./shoal";
 import type { Clearing } from "./swim";
 import { CHOICES, type Choice, type Line, type Words } from "./words";
 
@@ -9,6 +10,10 @@ export type Phase = "arriving" | "asking" | "gone" | "resting";
 
 /** How long the question waits for an answer, in seconds. */
 export const PATIENCE = 20;
+/** How long after an answer the small question comes back, in seconds. */
+export const RETURN = 60;
+/** The ripple from an answer runs a little faster than others. */
+const PACE = 2;
 
 type Point = { x: number; y: number };
 
@@ -20,13 +25,17 @@ const bezier = (p: Point[], from = 0, to = 1): Point[] =>
     return { x: mix("x"), y: mix("y") };
   });
 
-/** The question's whole visit: up in the Kohaku's wake, afloat, and down again. */
+/** The question's whole visit: up as the Kohaku swims past, afloat, and away again. */
 export class Opening {
   phase: Phase = "arriving";
   /** Small rings that open under a word. */
   readonly rings: Ring[] = [];
   private clock = 0;
-  private stage: "waiting" | "crossing" | "clearing" | "choices" | "afloat" | "leaving" | "done" = "waiting";
+  private stage: "coming" | "clearing" | "afloat" | "leaving" | "done" = "coming";
+  /** When the choices can be used, and when colour starts to spread, on this clock. */
+  private ready = 0;
+  private paint = { from: 0, over: 1 };
+  private hold = 1.6;
   private brief = false;
   private quiet = 0;
   private nextRing = 0;
@@ -37,89 +46,78 @@ export class Opening {
   constructor(
     private school: School,
     private words: Words,
+    private shoal: Shoal,
     private say: (phase: Phase) => void,
-    private touch: (x: number, y: number) => void,
+    private touch: (x: number, y: number, pace?: number) => void,
   ) {}
 
   resize(halfWidth: number, halfHeight: number) {
     const turned = this.half.x !== 0 && Math.abs(this.half.x - halfWidth) > 0.3;
     this.half = { x: halfWidth, y: halfHeight };
     this.words.layout(halfWidth, halfHeight);
-    this.path = this.crossing();
+    this.path = this.passing();
     if (this.keepClear) this.school.clearing = this.clearing();
     if (turned) this.skip();
   }
 
   /** The water the words need, with a little room around them. */
-  private clearing(): Clearing {
+  private clearing(above = 0): Clearing {
     const top = this.words.box("question");
     const low = this.words.box("okay");
-    const room = 0.6;
+    const room = 0.55;
     const left = Math.min(top.left, this.words.box("heavy").left);
     const right = Math.max(top.right, this.words.box("good").right);
     return {
       x: (left + right) / 2,
-      y: (top.top + low.bottom) / 2,
+      y: (top.top + above + low.bottom) / 2,
       halfWidth: (right - left) / 2 + room,
-      halfHeight: (top.top - low.bottom) / 2 + room,
+      halfHeight: (top.top + above - low.bottom) / 2 + room,
     };
   }
 
-  /** One calm curve through the middle, with the words' line at its heart. */
-  private crossing(): Point[] {
+  /** One calm curve from the middle, just above the words, past "today?" and away. */
+  private passing(): Point[] {
     const { x, y } = this.half;
-    const line = this.words.box("question");
-    const at = (line.top + line.bottom) / 2;
+    const lane = this.words.box("question").top + 1.05;
     if (x > 6) {
-      // In from the left, over the middle, then round to the right and back below the words.
-      const far = { x: x * 0.64, y: at - y * 0.22 };
+      const far = { x: x * 0.69, y: lane - y * 0.36 };
       return [
-        ...bezier([
-          { x: -x * 1.02, y: at - y * 0.42 },
-          { x: -x * 0.36, y: at - y * 0.10 },
-          { x: x * 0.56, y: at + y * 0.42 },
-          far,
-        ]),
-        ...bezier([
-          far,
-          { x: far.x + x * 0.04, y: far.y - y * 0.28 },
-          { x: x * 0.52, y: at - y * 0.69 },
-          { x: x * 0.10, y: at - y * 0.69 },
-        ]).slice(1),
+        ...bezier([{ x: -x * 0.1, y: lane - 0.12 }, { x: x * 0.2, y: lane + 0.3 }, { x: x * 0.64, y: lane + 0.4 }, far]),
+        ...bezier([far, { x: x * 0.72, y: lane - y * 0.8 }, { x: x * 0.56, y: -y * 0.7 }, { x: 0, y: -y * 0.72 }]).slice(1),
+        ...bezier([{ x: 0, y: -y * 0.72 }, { x: -x * 0.3, y: -y * 0.73 }, { x: -x * 0.5, y: -y * 0.62 }, { x: -x * 0.68, y: -y * 0.3 }]).slice(1),
       ];
     }
-    // A narrow pond has no room to cross level, so it climbs: in low on the left, out high on the right.
-    const far = { x: x * 0.52, y: at + y * 0.42 };
+    // A narrow pond has no room to go on level, so it turns up and away.
+    const far = { x: x * 0.34, y: lane + y * 0.27 };
     return [
-      ...bezier([
-        { x: -x * 0.66, y: at - y * 0.78 },
-        { x: -x * 0.86, y: at + y * 0.10 },
-        { x: x * 0.62, y: at - y * 0.12 },
-        far,
-      ]),
-      ...bezier([
-        far,
-        { x: x * 0.48, y: at + y * 0.60 },
-        { x: x * 0.24, y: at + y * 0.72 },
-        { x: -x * 0.30, y: at + y * 0.70 },
-      ]).slice(1),
+      ...bezier([{ x: -x * 0.32, y: lane + 0.1 }, { x: x * 0.12, y: lane + 0.55 }, { x: x * 0.4, y: lane + y * 0.13 }, far]),
+      ...bezier([far, { x: x * 0.32, y: lane + y * 0.42 }, { x: x * 0.05, y: y * 0.68 }, { x: -x * 0.3, y: y * 0.62 }]).slice(1),
     ];
   }
 
-  /** Wait at the edge while the other koi settle around the empty middle. */
+  /** The Kohaku waits near the middle while the others settle around it. */
   prepare(brief: boolean) {
     this.brief = brief;
-    const wide = this.half.x > 6;
-    const start = this.path[Math.round((wide ? (brief ? 0.6 : 0.17) : brief ? 0.52 : 0.15) * 120)];
-    const next = this.path[this.path.indexOf(start) + 1];
+    const start = this.path[brief ? 22 : 8];
+    const next = this.path[brief ? 23 : 9];
     const { kohaku } = this.school;
+    kohaku.follow(null);
     kohaku.place(start.x, start.y, Math.atan2(next.y - start.y, next.x - start.x));
     kohaku.follow({ path: this.path, speed: 0.02 });
+    // Nobody else in its way, either.
+    this.school.clearing = this.clearing(1.7);
   }
 
   begin() {
     this.prepare(this.brief);
-    this.clock = 0;
+    this.school.clearing = this.clearing();
+    const { kohaku } = this.school;
+    // Already swimming when the page opens.
+    kohaku.speed = 1.3;
+    kohaku.effort = 0.8;
+    kohaku.follow({ path: this.path, speed: this.brief ? 2.1 : 1.9 });
+    this.surface(this.brief ? 0.15 : 0.45, this.brief ? 0.6 : 1);
+    this.stage = "coming";
     this.say(this.phase);
   }
 
@@ -127,31 +125,28 @@ export class Opening {
     return this.phase === "arriving";
   }
 
-  private raiseChoices(wait: number) {
+  /** Bring everything up in turn: the letters, their colour, the choices, and the petal last. */
+  private surface(wait: number, slow: number) {
+    const { words } = this;
+    words.wash = 0;
+    const letters = words.of("question");
+    letters.filter((l) => !words.isPetal(l)).forEach((l, i) => words.raise(l, wait + i * 0.13 * slow, 0.08, 0));
+    letters.filter((l) => words.isPetal(l)).forEach((l) => words.raise(l, wait + 2.15 * slow, 0.16, 0.1));
     CHOICES.forEach((line, n) => {
-      this.words.of(line).forEach((l, i) => this.words.raise(l, wait + n * 0.32 + i * 0.05, 0, 0));
+      words.of(line).forEach((l, i) => words.raise(l, wait + (2.55 + n * 0.22) * slow + i * 0.035));
     });
-    this.stage = "choices";
-    this.clock = -wait;
+    this.clock = 0;
+    this.paint = { from: wait + 1.0 * slow, over: 1.9 * slow };
+    this.ready = wait + 2.9 * slow;
   }
 
   /** Everything up at once, gently, for someone who does not want to wait. */
   skip() {
-    if (!this.arriving) return;
-    const { kohaku } = this.school;
-    if (kohaku.guided && this.stage === "crossing") {
-      // Already on its way: it dives out of the way, and comes up again beyond the words.
-      const at = this.path.length - 30;
-      const [up, next] = [this.path[at], this.path[at + 1]];
-      kohaku.dive({ ...up, heading: Math.atan2(next.y - up.y, next.x - up.x) });
-    } else if (kohaku.guided) {
-      // Not there yet: it hovers where it is until the words have gone.
-      kohaku.follow({ path: this.path, speed: 0.02 });
-    }
-    const waiting = this.words.of("question").filter((l) => !this.words.isUp(l));
-    waiting.forEach((l, i) => this.words.raise(l, 0.25 + i * 0.035));
-    this.raiseChoices(waiting.length ? 0.95 : 0.2);
-    this.enter("asking");
+    if (!this.arriving || this.stage !== "coming") return;
+    const share = 0.2;
+    this.words.hurry(share);
+    this.ready = this.clock + Math.max(this.ready - this.clock, 0) * share;
+    this.paint = { from: this.clock + Math.max(this.paint.from - this.clock, 0.35) * share, over: 0.9 };
   }
 
   private enter(phase: Phase) {
@@ -169,21 +164,38 @@ export class Opening {
   /** The answer itself goes nowhere; for now every one simply shows the pond. */
   choose(choice: Choice) {
     if (this.phase !== "asking" && !this.arriving) return;
-    const box = this.words.box(choice);
+    const { words } = this;
+    const box = words.box(choice);
     const x = (box.left + box.right) / 2;
     const y = (box.top + box.bottom) / 2;
-    this.touch(x, y);
-    // Each letter goes as the ripple reaches it.
-    this.lower((l) => 0.15 + Math.hypot(l.x - x, l.y - y) / 2.3);
+    this.touch(x, y, PACE);
+    if (this.school.kohaku.guided) this.school.kohaku.follow(null);
+    // As the ripple reaches each letter, the letter softens and a small koi takes its place.
+    const wait = (l: Point) => reaches(Math.hypot(l.x - x, l.y - y)) / PACE;
+    const letters = words.of("question").filter((l) => !words.isPetal(l) && words.isUp(l));
+    const way = this.shoal.release(letters.map((l) => ({ x: l.x, y: l.y, color: words.colorOf(l), wait: wait(l) })), { x, y }, this.half, this.school.koi);
+    // The large koi leave them the water ahead, too.
+    const room = this.clearing();
+    const [aheadX, aheadY] = [Math.cos(way) * 1.3, Math.sin(way) * 1.7];
+    this.school.clearing = {
+      x: room.x + aheadX,
+      y: room.y + aheadY,
+      halfWidth: room.halfWidth + Math.abs(aheadX) - 0.5,
+      halfHeight: room.halfHeight + Math.abs(aheadY) - 0.3,
+    };
+    const petal = words.of("question").find((l) => words.isPetal(l)) ?? { x: 0, y: 1 };
+    const d = Math.hypot(petal.x - x, petal.y - y) || 1;
+    words.melt(wait, (petal.x - x) / d, (petal.y - y) / d);
+    for (const line of CHOICES) words.sink(line, wait);
+    this.go(4.2);
     this.enter("gone");
   }
 
-  private lower(wait: (l: { x: number; y: number }) => number) {
+  private go(hold: number) {
     this.look(null);
-    if (this.school.kohaku.guided) this.school.kohaku.follow(null);
-    for (const line of ["question", ...CHOICES] as Line[]) this.words.sink(line, wait);
     this.stage = "leaving";
     this.clock = 0;
+    this.hold = hold;
   }
 
   /** The small question at the bottom was tapped: ask again, once the koi have made room. */
@@ -204,48 +216,37 @@ export class Opening {
     while (this.rings.length && this.rings[0].age > 2.4) this.rings.shift();
     const { kohaku } = this.school;
     const { words } = this;
-    if (kohaku.guided) kohaku.pose();
 
-    if (this.stage === "waiting") {
-      const pause = this.brief ? 0.4 : 1.3;
-      kohaku.follow({ path: this.path, speed: 0.3 });
-      if (this.clock > pause) {
-        this.stage = "crossing";
-        this.clock = 0;
-        const line = words.box("question");
-        kohaku.follow({ path: this.path, speed: clamp((line.right - line.left) / 3, 1.5, 1.7) });
-      }
-    } else if (this.stage === "crossing") {
-      const tail = kohaku.tail;
-      const letters = words.of("question");
-      // Each letter comes up where the tail has just been, then settles into its place.
-      for (const l of letters) {
-        if (!words.isUp(l) && (tail.x > l.x - 0.25 || this.clock > 11)) {
-          words.raise(l, 0, 0.12, clamp((tail.y - l.y) * 0.3, -0.45, 0.45));
-        }
-      }
-      if (letters.every((l) => words.isUp(l))) {
-        kohaku.follow({ path: this.path, speed: 1.15 });
-        this.raiseChoices(1);
-      }
+    if (this.stage === "coming" || this.stage === "afloat") {
+      // The orange comes off the Kohaku as its body passes the word, or in its own time without it.
+      const { left, right } = words.colored;
+      const body = kohaku.x - Math.cos(kohaku.heading) * kohaku.length * 0.12;
+      const beside = kohaku.guided && this.clock > this.paint.from ? (body - left) / (right - left) : 0;
+      const due = clamp(Math.max(beside, (this.clock - this.paint.from) / this.paint.over), 0, 1);
+      words.wash = Math.min(Math.max(words.wash, due), words.wash + dt / 0.9);
+      // Past the word, it eases off, so its turn stays in view.
+      const turning = this.half.x > 6 ? kohaku.x > this.half.x * 0.3 : kohaku.x > this.half.x * 0.05;
+      if (kohaku.guided && turning) kohaku.follow({ path: this.path, speed: 1.1 });
+    }
+    if (this.stage === "coming" && this.clock > this.ready) {
+      this.stage = "afloat";
+      this.enter("asking");
     } else if (this.stage === "clearing") {
-      if (this.clock > 0.8 && (!this.school.crowded || this.clock > 4)) {
-        words.of("question").forEach((l, i) => words.raise(l, i * 0.12, 0.1, 0));
-        this.raiseChoices(2.1);
+      if (this.clock > 0.6 && (!this.school.crowded || this.clock > 4)) {
+        this.surface(0, 0.7);
+        this.stage = "coming";
       }
-    } else if (this.stage === "choices") {
-      if (this.arriving && this.clock > 0.3) this.enter("asking");
-      if (this.clock > 1.5) this.stage = "afloat";
     } else if (this.stage === "leaving") {
       // Hold the koi back until the letters are nearly gone.
-      if (this.clock > 1.6 && this.keepClear) {
+      if (this.clock > this.hold && this.keepClear) {
         this.keepClear = false;
         this.school.clearing = null;
         this.school.invite();
       }
-      if (this.clock > 3) {
+      if (this.clock > (this.phase === "gone" ? RETURN : 3)) {
         this.stage = "done";
-        if (this.phase === "resting") words.of("again").forEach((l, i) => words.raise(l, i * 0.05));
+        words.of("again").forEach((l, i) => words.raise(l, i * 0.05));
+        if (this.phase === "gone") this.enter("resting");
       }
     }
 
@@ -255,7 +256,8 @@ export class Opening {
     if (this.phase === "asking") {
       this.quiet = words.over ? 0 : this.quiet + dt;
       if (this.quiet > PATIENCE) {
-        this.lower((l) => 0.5 + 0.5 * Math.sin(l.x * 2.1 + l.y));
+        for (const line of ["question", ...CHOICES] as Line[]) words.sink(line, (l) => 0.5 + 0.5 * Math.sin(l.x * 2.1 + l.y));
+        this.go(1.6);
         this.enter("resting");
       }
     }

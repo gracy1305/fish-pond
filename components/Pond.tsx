@@ -16,13 +16,13 @@ export default function Pond() {
     <div ref={root} className="pond" data-phase="arriving">
       <canvas role="img" aria-label="Koi swimming slowly in a quiet pond with lily pads and lotus flowers" />
       <div className="words">
-        <h1 data-line="question" tabIndex={-1}>How’s today?</h1>
+        <h1 data-line="question" aria-label="How’s today?" tabIndex={-1}>How<span className="petal">’</span>s <em>today?</em></h1>
         <div className="choices" role="group" aria-label="How’s today?">
           <button type="button" data-line="heavy" data-choice="heavy">heavy</button>
           <button type="button" data-line="okay" data-choice="okay">okay</button>
           <button type="button" data-line="good" data-choice="good">good</button>
         </div>
-        <button type="button" className="again" data-line="again">How’s today?</button>
+        <button type="button" className="again" data-line="again">How’s <em>today?</em></button>
       </div>
       <button type="button" className="test-switch">Day</button>
     </div>

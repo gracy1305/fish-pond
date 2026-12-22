@@ -14,7 +14,10 @@ await build({
   target: "es2022",
 });
 await cp("public/pond", `${out}/pond`, { recursive: true });
-const font = await readFile("public/fonts/cormorant-garamond.woff2", "base64");
-const css = (await readFile("app/globals.css", "utf8")).replace("/fonts/cormorant-garamond.woff2", `data:font/woff2;base64,${font}`);
+let css = await readFile("app/globals.css", "utf8");
+for (const name of ["instrument-serif", "instrument-serif-italic"]) {
+  const font = await readFile(`public/fonts/${name}.woff2`, "base64");
+  css = css.replace(`/fonts/${name}.woff2`, () => `data:font/woff2;base64,${font}`);
+}
 const page = await readFile("preview/index.html", "utf8");
 await writeFile(`${out}/index.html`, page.replace("SITE_CSS", () => css));

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Fish Pond preview</title>
-<meta name="claude:search" content="A calm koi pond seen from above, drawn live. Several koi swim slowly over stones deep in clear water, under lily pads and lotus flowers. They drift toward the cursor and dart from a tap. A question, How’s today?, rises from the water behind one koi, with three answers: heavy, okay and good. A small switch changes the water between night and day.">
+<meta name="claude:search" content="A calm koi pond seen from above, drawn live. Several koi swim slowly over stones deep in clear water, under lily pads and lotus flowers. They drift toward the cursor and dart from a tap. A question, How’s today?, rises from the water as one koi swims past, with three answers: heavy, okay and good. Choosing one turns the letters into a small school of koi. A small switch changes the water between night and day.">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <style>
 SITE_CSS
@@ -14,13 +14,13 @@ SITE_CSS
 <div class="pond" data-phase="arriving">
   <canvas role="img" aria-label="Koi swimming slowly in a quiet pond with lily pads and lotus flowers"></canvas>
   <div class="words">
-    <h1 data-line="question" tabindex="-1">How’s today?</h1>
+    <h1 data-line="question" aria-label="How’s today?" tabindex="-1">How<span class="petal">’</span>s <em>today?</em></h1>
     <div class="choices" role="group" aria-label="How’s today?">
       <button type="button" data-line="heavy" data-choice="heavy">heavy</button>
       <button type="button" data-line="okay" data-choice="okay">okay</button>
       <button type="button" data-line="good" data-choice="good">good</button>
     </div>
-    <button type="button" class="again" data-line="again">How’s today?</button>
+    <button type="button" class="again" data-line="again">How’s <em>today?</em></button>
   </div>
   <button type="button" class="test-switch">Day</button>
 </div>
