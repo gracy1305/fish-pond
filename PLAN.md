@@ -3,7 +3,7 @@
 A calm, full-screen koi pond on the web, and a kind little community space.
 On a good day you leave a fish. On a bad day a fish finds you.
 
-**Status:** plan approved 22 December 2026. Now at step 1. No website code written.
+**Status:** plan approved 22 December 2026. Step 1 is done. Step 2: all six koi are generated and waiting for approval. No website code written.
 
 ## 1. What the visitor sees
 
@@ -53,7 +53,7 @@ Prices are live Higgsfield quotes from 22 December 2026. Both shapes used here (
 | 16 | Pebble floor | 16:9 | **full picture** | 2 |
 | | **Total, 16 images** | | | **32** |
 
-The balance started at 160 credits. The first Kohaku (2) was not kept, and the second attempt cost 2 more. If the second is approved, the full set costs **34** and leaves **126**.
+The balance started at 160 credits. The first Kohaku (2) was not kept. The approved Kohaku (2) and the other five koi (10) bring the balance to **146**. The last 10 images (20) would leave **126**, if nothing is redone.
 
 - **Redos cost 2 credits each**, and I ask before every one.
 - **The pebble floor needs no cutout.** It fills the whole screen.
@@ -65,7 +65,7 @@ The balance started at 160 credits. The first Kohaku (2) was not kept, and the s
 3. Keep the body solid, and remove leftover background colour from its edges.
 4. Check every cutout on night teal and on day jade, with a soft shadow on jade, before it is approved.
 
-**Choose the flat colour per image.** Teal suits pale and orange fish. Black, blue-grey and green are too close to it, so Showa, Asagi and the lily pads need a different flat colour, tested on the first of each.
+**Choose the flat colour per image.** All six koi use the same deep teal, with each body outline traced by hand so dark and blue-grey skin stays solid. Green is too close to teal, so the lily pads need a different flat colour, tested on the first one.
 
 **One shared colour:** Showa, Sanke and Asagi use the same warm orange-red as the approved Kohaku, never a separate red.
 
@@ -93,7 +93,7 @@ Each step is one small commit. I stop at every **CHECK** for your OK.
 
 **A. Art**
 1. Generate the Kohaku only (2 credits). Confirm it downloads into the project.
-   **CHECK: is this the right fish?**
+   **CHECK: is this the right fish?** Approved 22 December 2026.
 2. Generate the other five koi to match it (10 credits). **CHECK**
 3. Generate the lily pads, lotuses, petals and floor (20 credits). **CHECK**
 4. Make small web versions. Keep the originals in the repository, out of the site's download.
