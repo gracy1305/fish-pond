@@ -30,39 +30,48 @@ The page opens on the pond, koi already swimming, with one question: **"How's to
 
 ## 3. Art and exact cost
 
-Higgsfield, `gpt_image_2_6`, high quality, 2k, PNG, one result per image.
-Prices are live Higgsfield quotes from 22 December 2026. Every shape quoted (1:1, 3:2, 16:9, 21:9) cost the same. I will quote again just before generating.
+Higgsfield, **Nano Banana Pro** (`nano_banana_pro`), 2k, PNG, one result per image. It replaces `gpt_image_2_6`, which the Higgsfield free trial does not cover.
+Prices are live Higgsfield quotes from 22 December 2026. Both shapes used here (1:1 and 16:9) cost the same. I will quote again just before generating.
 
-| # | Image | Shape | Background | Credits |
+| # | Image | Shape | Final file | Credits |
 |---|---|---|---|---|
-| 1 | Koi: Kohaku (hero), warm ivory white with a few soft-edged orange patches | 16:9 | transparent | 2 |
-| 2 | Koi: Showa, black with white and the Kohaku's warm orange-red | 16:9 | transparent | 2 |
-| 3 | Koi: Sanke, white with the Kohaku's warm orange-red and small black marks | 16:9 | transparent | 2 |
-| 4 | Koi: Bekko, white with black marks | 16:9 | transparent | 2 |
-| 5 | Koi: Ogon, soft, muted gold | 16:9 | transparent | 2 |
-| 6 | Koi: Asagi, blue-grey net pattern with edges in the Kohaku's warm orange-red | 16:9 | transparent | 2 |
-| 7 | Lily pad A, large | 1:1 | transparent | 2 |
-| 8 | Lily pad B, medium | 1:1 | transparent | 2 |
-| 9 | Lily pad C, small | 1:1 | transparent | 2 |
-| 10 | Lotus A, open | 1:1 | transparent | 2 |
-| 11 | Lotus B, half open | 1:1 | transparent | 2 |
-| 12 | Petal A | 1:1 | transparent | 2 |
-| 13 | Petal B | 1:1 | transparent | 2 |
-| 14 | Petal C | 1:1 | transparent | 2 |
-| 15 | Petal D | 1:1 | transparent | 2 |
-| 16 | Pebble floor | 16:9 | **opaque** | 2 |
+| 1 | Koi: Kohaku (hero), warm ivory white with 3 large, irregular, soft-edged orange patches, the first on the head | 16:9 | cutout | 2 |
+| 2 | Koi: Showa, black with white and the Kohaku's warm orange-red | 16:9 | cutout | 2 |
+| 3 | Koi: Sanke, white with the Kohaku's warm orange-red and small black marks | 16:9 | cutout | 2 |
+| 4 | Koi: Bekko, white with black marks | 16:9 | cutout | 2 |
+| 5 | Koi: Ogon, soft, muted gold | 16:9 | cutout | 2 |
+| 6 | Koi: Asagi, blue-grey net pattern with edges in the Kohaku's warm orange-red | 16:9 | cutout | 2 |
+| 7 | Lily pad A, large | 1:1 | cutout | 2 |
+| 8 | Lily pad B, medium | 1:1 | cutout | 2 |
+| 9 | Lily pad C, small | 1:1 | cutout | 2 |
+| 10 | Lotus A, open | 1:1 | cutout | 2 |
+| 11 | Lotus B, half open | 1:1 | cutout | 2 |
+| 12 | Petal A | 1:1 | cutout | 2 |
+| 13 | Petal B | 1:1 | cutout | 2 |
+| 14 | Petal C | 1:1 | cutout | 2 |
+| 15 | Petal D | 1:1 | cutout | 2 |
+| 16 | Pebble floor | 16:9 | **full picture** | 2 |
 | | **Total, 16 images** | | | **32** |
 
-Balance: 160 credits. After one pass: **128**.
+The balance started at 160 credits. The first Kohaku (2) was not kept, and the second attempt cost 2 more. If the second is approved, the full set costs **34** and leaves **126**.
 
 - **Redos cost 2 credits each**, and I ask before every one.
-- **The pebble floor is the one exception to "transparent background".** It fills the whole screen, so there is nothing to see through. The price is the same.
+- **The pebble floor needs no cutout.** It fills the whole screen.
+
+**Our cutout method.** Nano Banana Pro cannot make a transparent background, so:
+
+1. Generate on one plain, flat colour, with no shadow, ripples or texture. The Kohaku uses deep teal.
+2. Work out how see-through each fin pixel is from how much of the flat colour shows through it, instead of tracing an outline.
+3. Keep the body solid, and remove leftover background colour from its edges.
+4. Check every cutout on night teal and on day jade, with a soft shadow on jade, before it is approved.
+
+**Choose the flat colour per image.** Teal suits pale and orange fish. Black, blue-grey and green are too close to it, so Showa, Asagi and the lily pads need a different flat colour, tested on the first of each.
 
 **One shared colour:** Showa, Sanke and Asagi use the same warm orange-red as the approved Kohaku, never a separate red.
 
-**Every koi must look like** a real photograph: natural and matte, with long sheer fins. Not glossy, not over-sharp, no glow.
+**Every koi must look like** a real photograph: natural and matte, with long, flowing, sheer butterfly fins and an even, two-lobed tail. Not glossy, not over-sharp, no glow.
 
-**Every koi image must have:** a view from directly above, a straight body with the head pointing right, fins open, the whole fish in frame, even soft light, and no water, shadow or text. The code adds the bend, shadow and water, so a fish that is already curved will not swim properly.
+**Every koi image must have:** a view from directly above, a straight body with the head pointing right, fins open, the whole fish in frame, even soft light, and no water, shadow or text in the generated image. The code adds the bend, shadow and water, so a fish that is already curved will not swim properly.
 
 One set of art covers night and day. The water shader changes the colour.
 
