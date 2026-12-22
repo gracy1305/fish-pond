@@ -3,7 +3,7 @@
 A calm, full-screen koi pond on the web, and a kind little community space.
 On a good day you leave a fish. On a bad day a fish finds you.
 
-**Status:** plan approved 22 December 2026. Step 1 is done. Step 2 is done: all six koi are final, in `art/cutouts` (originals in `art/originals`). Earlier versions are in the git history. No website code written.
+**Status:** plan approved 22 December 2026. Step 1 is done. Step 2 is done: all six koi are final, in `art/cutouts` (originals in `art/originals`). Earlier versions are in the git history. Step 3: all ten pond pieces are made and waiting for approval, with two layout mockups in `art/mockups`. No website code written.
 
 ## 1. What the visitor sees
 
@@ -53,7 +53,7 @@ Prices are live Higgsfield quotes from 22 December 2026. Both shapes used here (
 | 16 | Pebble floor | 16:9 | **full picture** | 2 |
 | | **Total, 16 images** | | | **32** |
 
-The balance started at 160 credits. The first Kohaku (2) was not kept. The approved Kohaku (2) and the other five koi (10) brought the balance to 146. Redoing the Showa and Ogon (4) brings it to **142**. The last 10 images (20) would leave **122**, if nothing else is redone.
+The balance started at 160 credits. The first Kohaku (2) was not kept. The approved Kohaku (2) and the other five koi (10) brought the balance to 146. Redoing the Showa and Ogon (4) brought it to 142. The ten pond pieces (20) bring it to **122**. All 16 images are now made.
 
 - **Redos cost 2 credits each**, and I ask before every one.
 - **The pebble floor needs no cutout.** It fills the whole screen.
@@ -65,7 +65,7 @@ The balance started at 160 credits. The first Kohaku (2) was not kept. The appro
 3. Keep the body solid, and remove leftover background colour from its edges.
 4. Check every cutout on night teal and on day jade, with a soft shadow on jade, before it is approved.
 
-**Choose the flat colour per image.** All six koi use the same deep teal, with each body outline traced by hand so dark and blue-grey skin stays solid. Green is too close to teal, so the lily pads need a different flat colour, tested on the first one.
+**Choose the flat colour per image.** All six koi use the same deep teal, with each body outline traced by hand so dark and blue-grey skin stays solid. Green is too close to teal, so the lily pads use flat purple. The lotuses and petals use the same teal as the koi.
 
 **One shared colour:** Showa, Sanke and Asagi use the same warm orange-red as the approved Kohaku, never a separate red.
 
