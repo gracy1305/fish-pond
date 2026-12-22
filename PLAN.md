@@ -3,7 +3,7 @@
 A calm, full-screen koi pond on the web, and a kind little community space.
 On a good day you leave a fish. On a bad day a fish finds you.
 
-**Status:** plan approved 22 December 2026. Step 1 is done. Step 2: all six koi have a second version, waiting for a choice. The first versions are in `art/cutouts` and `art/originals`, the second in the `v2` folder inside each. No website code written.
+**Status:** plan approved 22 December 2026. Step 1 is done. Step 2 is done: all six koi are final, in `art/cutouts` (originals in `art/originals`). Earlier versions are in the git history. No website code written.
 
 ## 1. What the visitor sees
 
