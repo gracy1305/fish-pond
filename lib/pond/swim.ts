@@ -152,6 +152,11 @@ export class Swimmer {
     return { x: this.spine[COLUMNS * 3], y: this.spine[COLUMNS * 3 + 1] };
   }
 
+  /** Which step of its curve it has reached. */
+  get step() {
+    return this.along;
+  }
+
   get guided() {
     return this.guide !== null;
   }
@@ -309,8 +314,8 @@ export class Swimmer {
       for (const other of company.koi) {
         if (other === this) continue;
         // Look for quiet water, now and where the others are heading.
-        score -= 1.5 * (1 - smooth(Math.hypot(other.x - x, other.y - y), 1, 5));
-        score -= 1.2 * (1 - smooth(Math.hypot(other.goalX - x, other.goalY - y), 1, 5));
+        score -= 2 * (1 - smooth(Math.hypot(other.x - x, other.y - y), 1, 5));
+        score -= 2 * (1 - smooth(Math.hypot(other.goalX - x, other.goalY - y), 1, 5));
       }
       if (score > best) {
         best = score;
@@ -417,14 +422,14 @@ export class Swimmer {
             if (other === this) continue;
             const ox = other.x + (other.velocityX * when - Math.cos(other.heading) * other.length * 0.15);
             const oy = other.y + (other.velocityY * when - Math.sin(other.heading) * other.length * 0.15);
-            const space = 0.62 * (L + other.length);
+            const space = 0.5 * (L + other.length) + 3;
             const d2 = (x - ox) ** 2 + (y - oy) ** 2;
             if (d2 < space * space) {
               const close = 1 - Math.sqrt(d2) / space;
               // Different depths may cross; the same depth keeps more distance.
               const apart = Math.min(Math.abs(this.depth - other.depth) * 0.8, 0.35);
               const beside = Math.cos(a - other.heading) ** 2;
-              cost += shy * close * close * 1.9 * (1 - apart * (1 - beside)) * (1 + 1.6 * beside);
+              cost += shy * close * close * 2.4 * (1 - apart * (1 - beside)) * (1 + 1.6 * beside);
             }
           }
         }

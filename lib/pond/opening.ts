@@ -3,6 +3,8 @@ import { clamp } from "./random";
 import type { School } from "./school";
 import type { Shoal } from "./shoal";
 import type { Clearing } from "./swim";
+import type { Post } from "./post";
+import { bezier, type Point } from "./way";
 import { CHOICES, type Choice, type Line, type Words } from "./words";
 
 /** What the page should offer: the choices, nothing, or the small question at the bottom. */
@@ -10,20 +12,10 @@ export type Phase = "arriving" | "asking" | "gone" | "resting";
 
 /** How long the question waits for an answer, in seconds. */
 export const PATIENCE = 20;
-/** How long after an answer the small question comes back, in seconds. */
+/** How long the small question stays away once there is no letter to read, in seconds. */
 export const RETURN = 60;
 /** The ripple from an answer runs a little faster than others. */
 const PACE = 2;
-
-type Point = { x: number; y: number };
-
-const bezier = (p: Point[], from = 0, to = 1): Point[] =>
-  Array.from({ length: 121 }, (_, i) => {
-    const t = from + ((to - from) * i) / 120;
-    const u = 1 - t;
-    const mix = (k: "x" | "y") => u ** 3 * p[0][k] + 3 * u * u * t * p[1][k] + 3 * u * t * t * p[2][k] + t ** 3 * p[3][k];
-    return { x: mix("x"), y: mix("y") };
-  });
 
 /** The question's whole visit: up as the Kohaku swims past, afloat, and away again. */
 export class Opening {
@@ -47,6 +39,8 @@ export class Opening {
     private school: School,
     private words: Words,
     private shoal: Shoal,
+    readonly post: Post,
+    private pads: () => Point[],
     private say: (phase: Phase) => void,
     private touch: (x: number, y: number, pace?: number) => void,
   ) {}
@@ -161,7 +155,7 @@ export class Opening {
     this.nextRing = 0;
   }
 
-  /** The answer itself goes nowhere; for now every one simply shows the pond. */
+  /** The answer itself goes nowhere. It only decides how the letter comes. */
   choose(choice: Choice) {
     if (this.phase !== "asking" && !this.arriving) return;
     const { words } = this;
@@ -173,21 +167,16 @@ export class Opening {
     // As the ripple reaches each letter, the letter softens and a small koi takes its place.
     const wait = (l: Point) => reaches(Math.hypot(l.x - x, l.y - y)) / PACE;
     const letters = words.of("question").filter((l) => !words.isPetal(l) && words.isUp(l));
-    const way = this.shoal.release(letters.map((l) => ({ x: l.x, y: l.y, color: words.colorOf(l), wait: wait(l) })), { x, y }, this.half, this.school.koi);
-    // The large koi leave them the water ahead, too.
+    this.shoal.release(letters.map((l) => ({ x: l.x, y: l.y, color: words.colorOf(l), wait: wait(l) })), this.half, this.pads(), choice === "heavy" ? 1.3 : 1);
+    this.post.begin(choice);
+    // The large koi leave the small ones a little more room than the words had.
     const room = this.clearing();
-    const [aheadX, aheadY] = [Math.cos(way) * 1.3, Math.sin(way) * 1.7];
-    this.school.clearing = {
-      x: room.x + aheadX,
-      y: room.y + aheadY,
-      halfWidth: room.halfWidth + Math.abs(aheadX) - 0.5,
-      halfHeight: room.halfHeight + Math.abs(aheadY) - 0.3,
-    };
+    this.school.clearing = { ...room, halfWidth: room.halfWidth + 0.3, halfHeight: room.halfHeight + 0.5 };
     const petal = words.of("question").find((l) => words.isPetal(l)) ?? { x: 0, y: 1 };
     const d = Math.hypot(petal.x - x, petal.y - y) || 1;
     words.melt(wait, (petal.x - x) / d, (petal.y - y) / d);
     for (const line of CHOICES) words.sink(line, wait);
-    this.go(4.2);
+    this.go(choice === "heavy" ? 4.4 : 3.8);
     this.enter("gone");
   }
 
@@ -203,6 +192,7 @@ export class Opening {
     if (this.phase !== "resting") return;
     this.look(null);
     this.words.sink("again", (l) => Math.abs(l.x) * 0.15);
+    this.post.end();
     this.keepClear = true;
     this.school.clearing = this.clearing();
     this.stage = "clearing";
@@ -243,7 +233,8 @@ export class Opening {
         this.school.clearing = null;
         this.school.invite();
       }
-      if (this.clock > (this.phase === "gone" ? RETURN : 3)) {
+      if (this.phase === "gone" && !this.keepClear) this.school.clearing = this.post.clearing;
+      if (this.phase === "gone" ? this.post.idle > RETURN : this.clock > 3) {
         this.stage = "done";
         words.of("again").forEach((l, i) => words.raise(l, i * 0.05));
         if (this.phase === "gone") this.enter("resting");
@@ -251,7 +242,7 @@ export class Opening {
     }
 
     // At the end of its curve, the Kohaku chooses its own way again.
-    if (kohaku.arrived) kohaku.follow(null);
+    if (kohaku.arrived && this.phase !== "gone") kohaku.follow(null);
 
     if (this.phase === "asking") {
       this.quiet = words.over ? 0 : this.quiet + dt;

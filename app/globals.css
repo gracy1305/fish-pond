@@ -138,14 +138,168 @@ body {
   }
 }
 
+.words button[hidden] {
+  display: none;
+}
+
 .words button:focus-visible {
   outline: none;
   text-decoration: underline 1px #f6eedf;
   text-underline-offset: 0.25em;
 }
 
+/* The letter: wide on wide screens, tall on tall ones, and about half the pond. */
+.letter {
+  --wide: min(65vw, 109vh);
+  position: absolute;
+  top: 47%;
+  left: calc(50% + 4.4vw);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  width: var(--wide);
+  aspect-ratio: 1500 / 1033;
+  padding: 0 calc(var(--wide) * 0.13) calc(var(--wide) * 0.01);
+  background: var(--paper-wide) center / 100% 100% no-repeat;
+  color: #0f3436;
+  font-size: calc(var(--wide) * 0.0635);
+  line-height: 1.12;
+  letter-spacing: 0;
+  word-spacing: 0.07em;
+  text-align: center;
+  text-wrap: balance;
+  transform: translate(-50%, -50%);
+  visibility: hidden;
+  opacity: 0;
+  transition: opacity 1.6s ease, visibility 0s 1.6s;
+}
+
+.letter :is(blockquote, p) {
+  margin: 0;
+}
+
+.letter .author,
+.letter .title {
+  font-size: 0.47em;
+  line-height: 1.35;
+  letter-spacing: 0;
+}
+
+.letter .author {
+  margin-top: 1.5em;
+}
+
+@media (max-aspect-ratio: 1) {
+  .letter {
+    --wide: min(86vw, 41vh);
+    top: 49.5%;
+    left: 50%;
+    aspect-ratio: 860 / 1237;
+    padding: 0 calc(var(--wide) * 0.115);
+    background-image: var(--paper-tall);
+    font-size: calc(var(--wide) * 0.114);
+  }
+
+  .letter .author,
+  .letter .title {
+    font-size: 0.55em;
+  }
+}
+
+.pond[data-letter="open"] .letter {
+  visibility: visible;
+  opacity: 1;
+  transition: opacity 1.6s ease;
+}
+
+/* The pond draws the paper and its ink itself. */
+.pond[data-words="water"] .letter {
+  background: none;
+  color: transparent;
+  opacity: 1;
+  transition: none;
+}
+
+.words .buds button {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 92px;
+  height: 92px;
+  border-radius: 50%;
+}
+
+.words .buds button:focus-visible {
+  outline: 2px solid #f6eedf;
+  outline-offset: -4px;
+}
+
+.links {
+  position: absolute;
+  bottom: max(16px, env(safe-area-inset-bottom));
+  left: 50%;
+  display: flex;
+  justify-content: center;
+  gap: clamp(4px, 2vw, 32px);
+  width: max-content;
+  transform: translateX(-50%);
+  text-shadow: 0 0 2px rgb(2 32 40 / 85%), 0 1px 6px rgb(2 32 40 / 85%), 0 0 14px rgb(2 32 40 / 70%);
+}
+
+.words :is(.links a, .links button, .put-away) {
+  display: none;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 12px;
+  color: inherit;
+  font-size: 24px;
+  font-style: normal;
+  letter-spacing: 0;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.words .links a:is(:hover, :focus-visible),
+.words .links button:hover {
+  outline: none;
+  text-decoration: underline 1px;
+  text-underline-offset: 0.25em;
+}
+
+.pond:is([data-mood="heavy"], [data-mood="good"]) .another,
+.pond[data-mood="heavy"] .help,
+.pond[data-mood="okay"]:not([data-words="water"], [data-letter="open"]) .open-one,
+.pond[data-letter="open"] .put-away {
+  display: inline-flex;
+}
+
+@media (max-aspect-ratio: 1) {
+  .links {
+    bottom: 13.5vh;
+  }
+
+  .words :is(.links a, .links button) {
+    padding: 0 9px;
+    font-size: 22px;
+  }
+}
+
+/* For the keyboard and screen readers; everyone else simply taps. */
+.words .put-away {
+  position: absolute;
+  bottom: max(16px, env(safe-area-inset-bottom));
+  left: max(16px, env(safe-area-inset-left));
+  text-shadow: 0 0 2px rgb(2 32 40 / 85%), 0 1px 6px rgb(2 32 40 / 85%), 0 0 14px rgb(2 32 40 / 70%);
+}
+
+.words .put-away:not(:focus-visible) {
+  clip-path: inset(50%);
+}
+
 /* What each moment offers. */
 .words h1,
+.words .links a,
 .words button {
   visibility: hidden;
   opacity: 0;
@@ -168,6 +322,15 @@ body {
   transition-delay: 0.7s;
 }
 
+.pond[data-phase="gone"] :is(.buds button, .put-away),
+.pond[data-phase="gone"][data-links] .links :is(a, button),
+.pond[data-phase="gone"][data-mood="okay"] .open-one {
+  visibility: visible;
+  opacity: 1;
+  pointer-events: auto;
+  transition: opacity 2s ease;
+}
+
 /* Already there for the keyboard and screen readers, before it can be seen. */
 .pond[data-phase="arriving"] :is(h1, .choices button) {
   visibility: visible;
@@ -182,7 +345,7 @@ body {
   color: transparent;
 }
 
-.pond[data-words="water"] :is(h1, .words button) {
+.pond[data-words="water"] :is(h1, .choices button, .again) {
   color: transparent;
   opacity: 1;
   transition: none;

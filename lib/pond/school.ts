@@ -1,22 +1,36 @@
 import { clamp, type Random } from "./random";
 import { inside, Swimmer, type Clearing, type Company, type Nature, type Visitor } from "./swim";
 
-export type Fish = Nature & { art: string; mirror?: boolean };
+/** Small changes to a picture, so two koi that share one never look the same. */
+export type Look = {
+  mirror?: boolean;
+  /** Slides the markings along and across the body, as shares of its length. */
+  slide?: [number, number];
+  /** Where along the body the orange fades to white, and how wide: 0 is the nose, 1 the tail. */
+  plain?: [number, number];
+  /** Below 1 paler, above 1 deeper. */
+  tone?: number;
+};
+
+export type Fish = Nature & Look & { art: string };
 
 /**
  * The Kohaku is the largest and nearest the surface. There is only ever one Ogon and one Showa.
- * Order matters: smaller ponds take the first few.
+ * Order matters: smaller ponds take the first few, always with some young ones.
  */
 export const FISH: Fish[] = [
-  { art: "kohaku", length: 5.64, depth: 0, pace: 1, curiosity: 0.8 },
-  { art: "showa", length: 4.44, depth: 0.28, pace: 0.88, curiosity: 0.95 },
-  { art: "sanke", length: 4.08, depth: 0.42, pace: 0.94, curiosity: 0.6 },
-  { art: "ogon", length: 3.6, depth: 0.55, pace: 0.82, curiosity: 0 },
-  { art: "asagi", length: 3.72, depth: 0.68, pace: 0.76, curiosity: 0.7 },
-  { art: "bekko", length: 3.36, depth: 0.5, pace: 0.8, curiosity: 0 },
-  { art: "sanke", length: 3.0, depth: 0.86, pace: 0.66, curiosity: 0.45, mirror: true },
-  { art: "asagi", length: 3.0, depth: 0.78, pace: 0.7, curiosity: 0.55, mirror: true },
-  { art: "bekko", length: 2.8, depth: 0.7, pace: 0.72, curiosity: 0.4, mirror: true },
+  { art: "kohaku", length: 4.5, depth: 0, pace: 1, curiosity: 0.8 },
+  { art: "showa", length: 3.55, depth: 0.28, pace: 0.88, curiosity: 0.95 },
+  { art: "sanke", length: 3.25, depth: 0.42, pace: 0.94, curiosity: 0.6 },
+  { art: "ogon", length: 2.85, depth: 0.55, pace: 0.82, curiosity: 0 },
+  { art: "asagi", length: 3.0, depth: 0.68, pace: 0.76, curiosity: 0.7 },
+  { art: "kohaku", length: 1.95, depth: 0.34, pace: 0.78, curiosity: 0.9, mirror: true, plain: [0.09, 0.11], slide: [0.05, 0.01], tone: 1.04 },
+  { art: "bekko", length: 1.75, depth: 0.6, pace: 0.74, curiosity: 0.6 },
+  { art: "bekko", length: 2.7, depth: 0.5, pace: 0.8, curiosity: 0, mirror: true, slide: [-0.05, 0.012] },
+  { art: "sanke", length: 2.35, depth: 0.8, pace: 0.7, curiosity: 0.45, mirror: true, plain: [0.42, 0.1], slide: [0.045, -0.012] },
+  { art: "sanke", length: 1.65, depth: 0.2, pace: 0.76, curiosity: 0.5, plain: [0.24, 0.09], slide: [-0.05, 0.01], tone: 0.96 },
+  { art: "kohaku", length: 3.1, depth: 0.74, pace: 0.8, curiosity: 0.4, plain: [0.27, 0.12], slide: [-0.04, -0.012], tone: 0.95 },
+  { art: "asagi", length: 2.3, depth: 0.86, pace: 0.68, curiosity: 0.55, mirror: true, slide: [0.05, 0], tone: 1.05 },
 ];
 
 /**
@@ -28,7 +42,7 @@ export function roomFor(width: number, height: number) {
   const short = Math.min(width, height);
   const shape = Math.max(width, height) / short;
   const area = 160 + 48 * clamp((pixels - 1.4e6) / 1.8e6, 0, 1);
-  const count = short < 600 ? 5 : pixels >= 3.2e6 ? 9 : pixels >= 1.7e6 ? 8 : shape < 1.5 && pixels < 1.2e6 ? 6 : 7;
+  const count = short < 600 ? 7 : pixels >= 1.9e6 ? 12 : shape < 1.5 && pixels < 1.2e6 ? 9 : 10;
   return { area, count };
 }
 
@@ -103,7 +117,10 @@ export class School {
     this.koi.forEach((k) => k.startle(x, y));
   }
 
+  /** 1 is their usual pace; everything they do slows or quickens with it. */
+  tempo = 1;
+
   update(dt: number) {
-    for (const k of this.koi) k.update(dt, this.company);
+    for (const k of this.koi) k.update(k.guided ? dt : dt * this.tempo, this.company);
   }
 }

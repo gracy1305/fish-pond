@@ -2,6 +2,7 @@
 export const waterChunk = /* glsl */ `
   uniform float uTime;
   uniform float uDay;
+  uniform float uMood; // -1 a heavy day, 0 as usual, 1 a good one
   uniform vec2 uHalf;
   uniform sampler2D uLight;   // sunlight gathered by the surface, drawn fresh each frame
   uniform sampler2D uRipples; // xy: which way the surface leans, z: its height
@@ -16,6 +17,25 @@ export const waterChunk = /* glsl */ `
 
   vec3 ripples(vec2 p) {
     return texture2D(uRipples, p / uHalf * 0.5 + 0.5).xyz;
+  }
+
+  // How far a ripple moves what is seen through it: clear, but never past recognising.
+  vec2 bend(vec2 p) {
+    vec2 lean = ripples(p).xy;
+    return lean / (1.0 + length(lean));
+  }
+
+  // The whole pond a little dimmer, or a little warmer and brighter.
+  vec3 moodLight(vec3 c) {
+    float low = max(-uMood, 0.0), up = max(uMood, 0.0);
+    c = mix(c, vec3(dot(c, vec3(0.3, 0.5, 0.2))), 0.14 * low) * (1.0 - mix(vec3(0.07, 0.05, 0.03), vec3(0.25, 0.21, 0.18), uDay) * low);
+    return c * (1.0 + vec3(0.17, 0.10, 0.04) * up);
+  }
+
+  // Paper keeps its cream by day and is easy on the eyes at night.
+  vec3 paperLight(float sun) {
+    float low = max(-uMood, 0.0);
+    return mix(vec3(0.865, 0.835, 0.775) + 0.05 * sun, vec3(0.985, 0.98, 0.965) + 0.02 * sun, uDay) * (1.0 - 0.07 * low);
   }
 
   // Each from 0 to about 1. x: the thin lines of the web of light, y: the soft glow around
@@ -49,7 +69,7 @@ export const floorFragment = /* glsl */ `
   void main() {
     vec2 p = vPond;
     vec3 ripple = ripples(p);
-    vec2 q = p + refraction(p) + ripple.xy * 0.15;
+    vec2 q = p + refraction(p) + bend(p) * 0.42;
     if (uFloorTurn > 0.5) q = vec2(q.y, -q.x);
     vec4 light = lightAt(p);
     float sun = light.z;
@@ -68,10 +88,13 @@ export const floorFragment = /* glsl */ `
     // Night: deep teal even at its darkest, with the web in soft gold laid over it, not mixed in.
     vec3 night = mix(vec3(0.018, 0.142, 0.166), vec3(0.030, 0.205, 0.225), sun);
     night *= 1.0 + 0.75 * shape;
-    float gold = (light.x * 0.40 + light.y * 0.045) * (0.10 + 0.90 * sun) * (0.35 + 0.65 * light.w);
+    float gold = (1.0 + 0.55 * max(uMood, 0.0)) * (light.x * 0.40 + light.y * 0.045) * (0.10 + 0.90 * sun) * (0.35 + 0.65 * light.w);
     night = mix(night, vec3(0.93, 0.68, 0.34), gold);
 
-    vec3 color = mix(night, day, uDay);
+    vec3 color = moodLight(mix(night, day, uDay));
+    // Morning or lamplight, laid over the sunnier water on a good day.
+    float glad = max(uMood, 0.0) * sun;
+    color += glad * glad * mix(vec3(0.17, 0.088, 0.018), vec3(0.20, 0.095, 0.0), uDay);
     color += (grain(gl_FragCoord.xy) - 0.5) / 255.0;
     gl_FragColor = vec4(color, 1.0);
   }
@@ -87,11 +110,11 @@ export const surfaceFragment = /* glsl */ `
     vec3 ripple = ripples(p);
     float facing = dot(ripple.xy, vec2(-0.6, 0.8));
     float sun = lightAt(p).z;
-    float bright = max(facing, 0.0) * mix(0.20, 0.34, uDay) * (0.50 + 0.70 * sun);
-    float dark = max(-facing, 0.0) * 0.18;
+    float bright = max(facing, 0.0) * mix(0.26, 0.42, uDay) * (0.55 + 0.65 * sun);
+    float dark = max(-facing, 0.0) * 0.22;
 
     vec3 warm = mix(vec3(1.0, 0.82, 0.54), vec3(1.0, 0.97, 0.87), uDay);
-    gl_FragColor = vec4(warm * bright, dark);
+    gl_FragColor = vec4(warm * min(bright, 0.55), min(dark, 0.3));
   }
 `;
 
@@ -181,7 +204,7 @@ export const lightFragment = /* glsl */ `
     return 0.5 * (sqrt(next) - sqrt(near));
   }
   void main() {
-    vec2 p = vPond + texture2D(uRipples, vPond / uHalf * 0.5 + 0.5).xy * 0.14;
+    vec2 p = vPond + texture2D(uRipples, vPond / uHalf * 0.5 + 0.5).xy * 0.17;
     float patchy = patches(vPond);
     float bank = bankward(vPond, patchy);
     float t = uWave;
@@ -202,16 +225,32 @@ export const lightFragment = /* glsl */ `
   }
 `;
 
-/** Rings on the surface: wide ones from a tap, small ones under a word, fine ones behind the koi. */
+/** What makes a ripple. */
+export const TAP = 0;
+export const DROP = 1;
+export const KOI = 2;
+export const WORD = 3;
+export const WAKE = 4;
+
+/** How far a tap's first ring has come, in pond units; the same sum as in the shader below. */
+export const tapReach = (age: number) => 0.15 + 2.1 * age - 0.08 * age * age;
+export const TAP_LIFE = 6.6;
+
+/**
+ * Rings on the surface: a tap's, a fallen drop's, the ones where a koi comes near the surface,
+ * small ones under a word, and the soft wake behind a tail.
+ */
 export const ringVertex = /* glsl */ `
-  // Middle x, middle y, age in seconds, strength: below 0 for a koi's, 2 for a word's.
-  attribute vec4 aRing;
+  attribute vec4 aRing;  // middle x, middle y, age in seconds, what made it
+  attribute vec2 aForce; // how strong, and which way the koi was going
   varying vec2 vAway;
-  varying float vAge, vStrength;
+  varying float vAge;
+  varying vec3 vKind; // what made it, how strong, which way
   void main() {
     vAge = aRing.z;
-    vStrength = aRing.w;
-    float reach = vStrength < 0.0 ? 1.0 + 0.62 * vAge : vStrength > 1.5 ? 1.0 + vAge : 2.0 + 2.1 * vAge;
+    vKind = vec3(aRing.w, aForce);
+    float kind = aRing.w;
+    float reach = kind < 0.5 ? 0.7 + 2.1 * vAge : kind < 1.5 ? 0.6 + 1.25 * vAge : kind < 2.5 ? 1.0 + 0.66 * vAge : kind < 3.5 ? 1.0 + vAge : 0.5 + 0.42 * vAge;
     vAway = position.xy * reach;
     gl_Position = projectionMatrix * viewMatrix * vec4(aRing.xy + vAway, 0.0, 1.0);
   }
@@ -220,24 +259,39 @@ export const ringVertex = /* glsl */ `
 export const ringFragment = /* glsl */ `
   precision highp float;
   varying vec2 vAway;
-  varying float vAge, vStrength;
+  varying float vAge;
+  varying vec3 vKind;
+  float rest(float life) { return max(1.0 - vAge / life, 0.0); }
   void main() {
     float d = length(vAway);
+    vec2 out_ = vAway / max(d, 0.05);
     float s, fine, wrap;
-    if (vStrength < 0.0) {
-      s = d - (0.10 + 0.62 * vAge);
-      fine = 17.0;
-      wrap = 2.4 * exp(-s * s * 6.0) * smoothstep(0.35, 1.5, vAge) * pow(max(1.0 - vAge / 3.4, 0.0), 1.1);
-    } else if (vStrength > 1.5) {
+    if (vKind.x < 0.5) {
+      // Four clear rings, one behind the other, that go a long way.
+      s = d - (0.15 + 2.1 * vAge - 0.08 * vAge * vAge);
+      fine = 6.8;
+      wrap = 1.25 * smoothstep(0.34, -0.12, s) * smoothstep(-3.7, -1.6, s) * smoothstep(0.0, 0.12, vAge) * pow(rest(6.6), 1.15) / (1.0 + 0.05 * d);
+    } else if (vKind.x < 1.5) {
+      s = d - (0.08 + 1.25 * vAge - 0.09 * vAge * vAge);
+      fine = 9.0;
+      wrap = 0.85 * smoothstep(0.24, -0.08, s) * smoothstep(-2.1, -0.7, s) * smoothstep(0.0, 0.12, vAge) * pow(rest(4.6), 1.2);
+    } else if (vKind.x < 2.5) {
+      s = d - (0.10 + 0.66 * vAge);
+      fine = 13.5;
+      wrap = 1.9 * exp(-s * s * 7.0) * smoothstep(0.2, 1.1, vAge) * pow(rest(3.4), 1.1);
+    } else if (vKind.x < 3.5) {
       s = d - (0.12 + 0.95 * vAge - 0.13 * vAge * vAge);
       fine = 13.0;
-      wrap = 0.75 * exp(-s * s * 16.0) * smoothstep(0.0, 0.18, vAge) * pow(max(1.0 - vAge / 2.4, 0.0), 1.2);
+      wrap = 0.75 * exp(-s * s * 16.0) * smoothstep(0.0, 0.18, vAge) * pow(rest(2.4), 1.2);
     } else {
-      s = d - (0.15 + 2.1 * vAge - 0.12 * vAge * vAge);
-      fine = 6.0;
-      wrap = exp(-s * s * 2.2) * smoothstep(0.0, 0.25, vAge) * pow(max(1.0 - vAge / 4.2, 0.0), 1.6) / (1.0 + 0.16 * d);
+      // Each beat of the tail leaves a small curl to either side; together they open into a wake.
+      s = d - (0.10 + 0.42 * vAge);
+      fine = 12.0;
+      vec2 back = -vec2(cos(vKind.z), sin(vKind.z));
+      float side = smoothstep(0.15, 0.95, abs(out_.x * back.y - out_.y * back.x)) * smoothstep(-0.55, 0.45, dot(out_, back));
+      wrap = 1.15 * side * exp(-s * s * 14.0) * smoothstep(0.0, 0.3, vAge) * pow(rest(2.0), 1.2);
     }
-    wrap *= abs(vStrength);
-    gl_FragColor = vec4(vAway / max(d, 0.05) * sin(s * fine) * wrap, cos(s * fine) * wrap, 0.0);
+    wrap *= vKind.y;
+    gl_FragColor = vec4(out_ * sin(s * fine) * wrap, cos(s * fine) * wrap, 0.0);
   }
 `;

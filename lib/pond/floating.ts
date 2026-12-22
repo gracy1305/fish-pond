@@ -1,7 +1,7 @@
 import { Mesh, PlaneGeometry, ShaderMaterial, Vector2, Vector4, type IUniform, type Texture } from "three";
 import { overlay, shading } from "./koi";
 import { clamp, drift, type Random } from "./random";
-import { waterChunk } from "./water";
+import { TAP_LIFE, tapReach, waterChunk } from "./water";
 
 type Kind = "pad" | "lotus" | "petal";
 
@@ -61,7 +61,7 @@ export const PIECES: Piece[] = [
 ];
 
 /** The picture's clear border, so a size means the visible piece. */
-const BORDER = 1 / 0.84;
+export const BORDER = 1 / 0.84;
 
 export type Ring = {
   x: number;
@@ -69,10 +69,12 @@ export type Ring = {
   age: number;
   /** Runs faster than an ordinary ripple; 1 if left out. */
   pace?: number;
+  /** A single drop: smaller and slower than a tap. */
+  drop?: boolean;
 };
 
 /** How long an ordinary ripple takes to reach something. */
-export const reaches = (distance: number) => (2.1 - Math.sqrt(Math.max(4.41 - 0.48 * Math.max(distance - 0.15, 0), 0))) / 0.24;
+export const reaches = (distance: number) => (2.1 - Math.sqrt(Math.max(4.41 - 0.32 * Math.max(distance - 0.15, 0), 0))) / 0.16;
 
 /** A pad, lotus or petal that floats, turns very slowly and rocks when a ripple passes. */
 export class Floating {
@@ -112,6 +114,7 @@ export class Floating {
       uArt: { value: art },
       uAt: { value: new Vector4() },
       uTilt: { value: new Vector2() },
+      uShown: { value: 1 },
       uTone: { value: { pad: 0, lotus: 1, petal: 2 }[piece.kind] },
       // Read the shadow from a copy about 40 pixels wide: soft at any screen size.
       uBlur: { value: Math.log2((art.image as HTMLImageElement).width / 40) },
@@ -126,6 +129,10 @@ export class Floating {
     this.shade.renderOrder = piece.kind === "pad" ? 5 + layer * 0.2 : 6 + order * 0.01;
     this.body.renderOrder = piece.kind === "pad" ? 5.1 + layer * 0.2 + order * 0.002 : 6.005 + order * 0.01;
     this.shade.frustumCulled = this.body.frustumCulled = false;
+  }
+
+  get middle() {
+    return { x: this.homeX, y: this.homeY };
   }
 
   place(halfWidth: number, halfHeight: number, scale: number) {
@@ -150,9 +157,9 @@ export class Floating {
       const awayX = this.x - ring.x;
       const awayY = this.y - ring.y;
       const d = Math.hypot(awayX, awayY) || 1;
-      const s = d - (0.15 + 2.1 * ring.age - 0.12 * ring.age * ring.age);
+      const s = d - (ring.drop ? 0.08 + 1.25 * ring.age - 0.09 * ring.age * ring.age : tapReach(ring.age));
       const wide = 0.5 + this.piece.size * 0.35;
-      const force = (Math.sin((s / wide) * 2.4) * Math.exp(-(s * s) / (wide * wide)) * Math.max(1 - ring.age / 4.2, 0)) / (1 + 0.12 * d);
+      const force = ((ring.drop ? 0.45 : 1.5) * Math.sin((s / wide) * 2.4) * Math.exp(-(s * s) / (wide * wide)) * Math.max(1 - ring.age / TAP_LIFE, 0)) / (1 + 0.08 * d);
       pushX += (awayX / d) * force;
       pushY += (awayY / d) * force;
     }
@@ -181,7 +188,7 @@ export class Floating {
   }
 }
 
-const floatingVertex = (shadow: boolean) => /* glsl */ `
+export const floatingVertex = (shadow: boolean) => /* glsl */ `
   varying vec2 vUv;
   varying vec2 vPond;
   varying float vLean;
@@ -203,37 +210,41 @@ const floatingVertex = (shadow: boolean) => /* glsl */ `
   }
 `;
 
-const floatingFragment = /* glsl */ `
+export const floatingFragment = /* glsl */ `
   precision highp float;
   varying vec2 vUv;
   varying vec2 vPond;
   varying float vLean;
   uniform sampler2D uArt;
-  uniform float uTone;
+  uniform float uTone, uShown;
+  uniform vec4 uAt;
   ${waterChunk}
   void main() {
-    vec4 art = texture2D(uArt, vUv); // premultiplied
+    // A ripple bends the pads and flowers it passes, too.
+    float c = cos(uAt.w), s = sin(uAt.w);
+    vec2 lean = bend(vPond) * mat2(c, s, -s, c) / uAt.z;
+    vec4 art = texture2D(uArt, vUv - lean * (uTone < 0.5 ? 0.10 : 0.06)); // premultiplied
     if (art.a < 0.004) discard;
     float sun = lightAt(vPond).z;
     vec3 pad = mix(mix(vec3(0.22, 0.31, 0.29), vec3(0.40, 0.43, 0.32), sun), mix(vec3(0.58, 0.70, 0.62), vec3(1.0, 0.99, 0.88), sun), uDay);
     vec3 bloom = mix(mix(vec3(0.40, 0.38, 0.44), vec3(0.56, 0.50, 0.48), sun), mix(vec3(0.80, 0.80, 0.84), vec3(1.0, 0.97, 0.94), sun), uDay);
-    vec3 tone = uTone < 0.5 ? pad : bloom;
-    gl_FragColor = vec4(min(art.rgb * tone * (1.0 + 0.55 * vLean), vec3(art.a)), art.a);
+    vec3 tone = (uTone > 2.5 ? paperLight(sun) : moodLight(uTone < 0.5 ? pad : uTone > 2.1 ? min(bloom * 1.3, vec3(1.0)) : bloom)) * (1.0 + 0.55 * vLean + 0.16 * dot(ripples(vPond).xy, vec2(-0.6, 0.8)));
+    gl_FragColor = vec4(min(art.rgb * tone, vec3(art.a)), art.a) * uShown;
   }
 `;
 
-const floatingShadow = /* glsl */ `
+export const floatingShadow = /* glsl */ `
   precision highp float;
   varying vec2 vUv;
   uniform sampler2D uArt;
-  uniform float uBlur;
+  uniform float uBlur, uShown;
   void main() {
     // Smaller copies of the picture are already soft, which is all a shadow needs.
     float a = 0.0;
     for (int y = -1; y <= 1; y += 2) for (int x = -1; x <= 1; x += 2)
       a += textureLod(uArt, vUv + vec2(x, y) * 0.018, uBlur).a;
     vec2 rim = min(vUv, 1.0 - vUv);
-    a *= 0.74 / 4.0 * smoothstep(0.0, 0.05, min(rim.x, rim.y));
+    a *= uShown * 0.74 / 4.0 * smoothstep(0.0, 0.05, min(rim.x, rim.y));
     gl_FragColor = vec4(mix(vec3(1.0), vec3(0.05, 0.22, 0.25), a), 1.0);
   }
 `;

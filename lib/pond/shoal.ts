@@ -1,129 +1,123 @@
 import { Vector4 } from "three";
 import { clamp, seeded, smooth } from "./random";
+import type { Look } from "./school";
 import { Swimmer } from "./swim";
+import { ahead, bezier, lengthOf, type Point } from "./way";
 
-type Point = { x: number; y: number };
-/** Where a small koi begins, its colour, and how long until the ripple gets there. */
+/** Where a small koi begins, the colour of its letter, and how long until the ripple gets there. */
 export type Start = Point & { color: [number, number, number]; wait: number };
 
-const MOST = 10;
-const STEPS = 90;
-/** Seconds from one end of their way to the other. */
-const TRIP = 3.6;
+/** One for each letter of "How's today?", in reading order. The same koi as in the pond, only small. */
+export const SMALL: (Look & { art: string })[] = [
+  { art: "kohaku" },
+  { art: "sanke", mirror: true, slide: [0.05, 0.01] },
+  { art: "bekko" },
+  { art: "kohaku", mirror: true, plain: [0.09, 0.11], slide: [-0.045, 0.01] },
+  { art: "kohaku", slide: [0.05, -0.012], tone: 1.05 },
+  { art: "ogon" },
+  { art: "showa" },
+  { art: "sanke" },
+  { art: "kohaku", mirror: true, plain: [0.42, 0.12] },
+  { art: "sanke", mirror: true, plain: [0.24, 0.09], slide: [-0.05, -0.01] },
+];
+/** Small, but large enough to see whose markings they have. */
+const LENGTH = 1.24;
 const ALONE = { koi: [], visitor: null };
-/** How far ahead of the school's middle each one swims, so they never form a line. */
-const PLACES = [-0.5, 0.55, -1.0, 0.1, 1.0, -0.55, 0.6, -0.9, 0.35, -0.35];
 
-/** The small koi the letters turn into. They leave together, spread out, and are gone. */
+type Trip = { wait: number; path: Point[]; length: number; lasts: number; hidden: boolean };
+
+/** The small koi the letters turn into. Each leaves on its own, for the lily pads or the deep. */
 export class Shoal {
   readonly koi: Swimmer[];
   readonly tints: Vector4[];
-  private waits: number[] = [];
-  private paths: Point[][] = [];
-  private lengths: number[] = [];
+  private trips: Trip[] = [];
   private clock = Infinity;
-  private last = 0;
-  private count = 0;
+  private ends = 0;
+  private random = seeded(23);
 
-  constructor(readonly length: number) {
-    const random = seeded(23);
-    this.koi = Array.from({ length: MOST }, () => new Swimmer({ length: length * (0.94 + 0.14 * random()), depth: 0.8, pace: 1, curiosity: 0 }, random));
+  constructor() {
+    this.koi = SMALL.map(() => new Swimmer({ length: LENGTH * (0.92 + 0.18 * this.random()), depth: 0.22, pace: 1, curiosity: 0 }, this.random));
     this.tints = this.koi.map(() => new Vector4(1, 1, 1, 1));
     this.koi.forEach((k) => (k.shown = 0));
   }
 
   get out() {
-    return this.clock < this.last + 5;
+    return this.clock < this.ends;
   }
 
-  /** From these places, away from where the water was touched. Returns the way they go, as an angle. */
-  release(starts: Start[], from: Point, half: Point, others: Swimmer[]) {
-    this.count = Math.min(starts.length, MOST);
+  /** Narrow screens have smaller koi. */
+  set scale(scale: number) {
+    this.koi.forEach((k, i) => (k.length = LENGTH * scale * (0.92 + 0.18 * ((i * 0.618) % 1))));
+  }
+
+  /** Slow 1 is the usual; more takes longer. Pads are where they can hide. */
+  release(starts: Start[], half: Point, pads: Point[], slow = 1) {
+    const { random } = this;
+    const n = Math.min(starts.length, this.koi.length);
     this.clock = 0;
-    this.last = Math.max(...starts.map((s) => s.wait));
-    const n = this.count;
-    const mean = (k: "x" | "y") => starts.reduce((sum, s) => sum + s[k], 0) / (n || 1);
-    const middle = { x: mean("x"), y: mean("y") };
-    const wide = Math.max(...starts.map((s) => Math.abs(s.x - middle.x)), 1);
-    const far = half.x > 6 ? 5.8 : 6;
-    const heading = this.wayOut(middle, from, half, others, far);
-    starts.slice(0, MOST).forEach((s, i) => {
-      // Its own place in the school: side to side in the order of the letters, some ahead, some behind.
-      const ahead = PLACES[i % PLACES.length];
-      const at = (s.x - middle.x) / wide;
-      const cos = Math.cos(heading);
-      const sin = Math.sin(heading);
-      const path: Point[] = [];
-      for (let step = 0; step <= STEPS; step++) {
-        const t = step / STEPS;
-        // They draw together as they go, then each finds its own way.
-        const open = 1 + 1.5 * smooth(t, 0.45, 1);
-        const across = at * 1.55 * open * (sin >= 0 ? -1 : 1) + 0.35 * Math.sin(t * 2.6 + i);
-        const along = far * t + ahead * open * 0.85;
-        const together = smooth(t, 0, 0.5);
-        const x = middle.x + cos * along - sin * across;
-        const y = middle.y + sin * along + cos * across;
-        const own = { x: s.x + cos * far * t, y: s.y + sin * far * t };
-        path.push({ x: own.x + (x - own.x) * together, y: own.y + (y - own.y) * together });
+    this.trips = [];
+    const used = new Map<Point, number>();
+    const middle = starts.reduce((sum, s) => sum + s.x, 0) / (n || 1);
+    const wide = Math.max(...starts.map((s) => Math.abs(s.x - middle)), 1);
+    starts.slice(0, n).forEach((s, i) => {
+      // Outward like petals: neighbours take opposite sides, and the outer letters go furthest out.
+      const up = i % 2 ? 1 : -1;
+      const way = Math.atan2(up * (0.6 + 0.4 * random()), ((s.x - middle) / wide) * 1.15 + (random() - 0.5) * 0.7);
+      let to: Point | null = null;
+      let best = 0.62;
+      for (const pad of pads) {
+        const off = Math.abs(Math.atan2(Math.sin(Math.atan2(pad.y - s.y, pad.x - s.x) - way), Math.cos(Math.atan2(pad.y - s.y, pad.x - s.x) - way)));
+        const d = Math.hypot(pad.x - s.x, pad.y - s.y);
+        const cost = off + Math.max(d - 7.5, 0) * 0.2 + (used.get(pad) ?? 0) * 0.45;
+        if (d > 2.5 && cost < best) {
+          best = cost;
+          to = pad;
+        }
       }
-      this.paths[i] = path;
-      this.waits[i] = s.wait;
+      const hidden = to !== null;
+      if (to) {
+        used.set(to, (used.get(to) ?? 0) + 1);
+        to = { x: to.x + (random() - 0.5) * 0.8, y: to.y + (random() - 0.5) * 0.8 };
+      } else {
+        const far = ahead(s, way, 4.6 + random());
+        to = { x: clamp(far.x, -half.x + 0.9, half.x - 0.9), y: clamp(far.y, -half.y + 0.9, half.y - 0.9) };
+      }
+      const straight = Math.atan2(to.y - s.y, to.x - s.x);
+      const d = Math.hypot(to.x - s.x, to.y - s.y);
+      // First away from the row of letters, then round toward where it is going.
+      const steep = up * (Math.PI / 2 + (random() - 0.5) * 0.9) - straight;
+      const curl = clamp(Math.atan2(Math.sin(steep), Math.cos(steep)), -1.25, 1.25) * (0.75 + 0.5 * random()) + (random() - 0.5) * 0.5;
+      const path = bezier([s, ahead(s, straight + curl, d * 0.4), ahead(to, straight - curl * 0.7 + Math.PI, d * 0.36), to]);
+      const length = lengthOf(path);
+      const lasts = clamp(length / 1.05, 4.6, 6.3) * (0.94 + 0.16 * random()) * slow;
+      this.trips.push({ wait: s.wait + random() * 0.45, path, length, lasts, hidden });
       this.tints[i].set(...s.color, 1);
       const k = this.koi[i];
       k.setBounds(half.x + 4, half.y + 4);
       k.follow(null);
-      k.place(s.x, s.y, Math.atan2(path[1].y - s.y, path[1].x - s.x));
-      this.lengths[i] = path.reduce((sum, p, n) => sum + (n ? Math.hypot(p.x - path[n - 1].x, p.y - path[n - 1].y) : 0), 0);
+      k.place(s.x, s.y, straight + curl);
       k.effort = 0.6;
       k.shown = k.sunk = 0;
     });
-    return heading;
-  }
-
-  /** Away from the touched word, toward wherever the large koi are not. */
-  private wayOut(middle: Point, from: Point, half: Point, others: Swimmer[], far: number) {
-    const away = Math.atan2(middle.y - from.y, middle.x - from.x);
-    const tall = half.y > half.x;
-    let best = -Infinity;
-    let heading = away;
-    for (let i = 0; i < 24; i++) {
-      const way = (i / 24) * Math.PI * 2;
-      // Slantwise to the row of letters, so they are never nose to tail.
-      let score = 0.9 * Math.cos(way - away) - 2.5 * smooth(Math.abs(Math.cos(way)), 0.72, 1);
-      const x = middle.x + Math.cos(way) * far;
-      const y = middle.y + Math.sin(way) * far;
-      score -= 1.2 * Math.max(Math.abs(x) - half.x + (tall ? 0.6 : 1.4), 0) + 1.2 * Math.max(Math.abs(y) - half.y + 1.2, 0);
-      for (const k of others) {
-        for (const t of [0.35, 0.6, 0.85]) {
-          const later = (1 + 3 * t) * k.speed;
-          const d = Math.hypot(
-            k.x + Math.cos(k.heading) * later - middle.x - Math.cos(way) * far * t,
-            k.y + Math.sin(k.heading) * later - middle.y - Math.sin(way) * far * t,
-          );
-          score -= 1.7 * (1 - smooth(d, 1, 4)) * (1 - k.depth * 0.4);
-        }
-      }
-      if (score > best) {
-        best = score;
-        heading = way;
-      }
-    }
-    return heading;
+    this.ends = Math.max(0, ...this.trips.map((t) => t.wait + t.lasts + 0.8));
   }
 
   update(dt: number) {
     if (!this.out) return;
     this.clock += dt;
-    this.koi.slice(0, this.count).forEach((k, i) => {
-      const age = this.clock - this.waits[i];
+    this.trips.forEach((trip, i) => {
+      const k = this.koi[i];
+      const age = this.clock - trip.wait;
       if (age < 0) return;
       k.shown = smooth(age, 0.05, 0.6);
-      // The first to form set off first, and the rest join them on the way.
-      const under = this.clock - this.waits[i] * 0.8;
-      k.sunk = clamp((under - 2.7 - 0.12 * (i % 4)) / 1.5, 0, 1);
-      const speed = (this.lengths[i] / TRIP) * (0.12 + 0.88 * smooth(under, 0.25, 1.1)) * (1 - 0.35 * k.sunk);
+      // The letter's colour gathers into the markings.
+      this.tints[i].w = 1 - smooth(age, 0.5, 1.7);
+      const fades = trip.hidden ? 0.9 : 2;
+      k.sunk = clamp((age - trip.lasts + fades) / fades, 0, 1);
+      // Gathers way, swims on calmly, and eases as it goes under.
+      const speed = (trip.length / (trip.lasts - 0.9)) * (0.12 + 0.95 * smooth(age, 0, 0.9)) * (1 - 0.3 * k.sunk);
       k.speed = speed;
-      k.follow({ path: this.paths[i], speed });
+      k.follow({ path: trip.path, speed });
       k.update(dt, ALONE);
     });
   }

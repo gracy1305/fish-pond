@@ -112,6 +112,14 @@ def floating(name: str, size: int) -> None:
     square.save(OUT / f"{name}.webp", quality=82, alpha_quality=90, method=6)
 
 
+def paper(name: str, width: int) -> None:
+    """The sheets and the folded letter keep their own shape; nothing turns them."""
+    sheet = Image.open(ROOT / "art/cutouts" / f"{name}.png").convert("RGBA")
+    sheet.resize((width, round(width * sheet.height / sheet.width)), Image.LANCZOS).save(
+        OUT / f"{name}.webp", quality=80, alpha_quality=88, method=6
+    )
+
+
 def floor() -> None:
     src = Image.open(ROOT / "art/originals/pebble-floor.png").convert("RGB")
     a = np.asarray(src).astype(np.float32)
@@ -139,6 +147,8 @@ for piece, pixels in {
     "petal-1": 128, "petal-2": 128, "petal-3": 128, "petal-4": 128,
 }.items():
     floating(piece, pixels)
+for sheet, pixels in {"paper-tall": 860, "paper-wide": 1500, "letter-folded": 400}.items():
+    paper(sheet, pixels)
 floor()
 for f in sorted(OUT.iterdir()):
     print(f"{f.name:24}{f.stat().st_size / 1024:8.0f} KB")

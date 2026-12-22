@@ -19,9 +19,12 @@ import { KoiView, koiStrip, overlay } from "./koi";
 import { clamp, seeded } from "./random";
 import { FISH, roomFor, School } from "./school";
 import { Light } from "./light";
-import { Shoal } from "./shoal";
+import { Shoal, SMALL } from "./shoal";
 import { Opening, type Phase } from "./opening";
-import { floorFragment, floorVertex, surfaceFragment } from "./water";
+import type { Letters } from "./letters";
+import { Post } from "./post";
+import { Sheet } from "./sheet";
+import { floorFragment, floorVertex, surfaceFragment, TAP_LIFE } from "./water";
 import { Words } from "./words";
 
 export type Mode = "night" | "day";
@@ -35,11 +38,13 @@ export type PondOptions = {
   /** Where each picture lives; the preview page swaps in its own. */
   art?: (file: string) => string;
   /** The page's real text, to be drawn as part of the water. */
-  words?: { root: HTMLElement; brief: boolean; onPhase: (phase: Phase) => void };
+  words?: { root: HTMLElement; brief: boolean; letters: Letters; onPhase: (phase: Phase) => void };
 };
 
 export type Pond = {
   setMode(mode: Mode, now?: boolean): void;
+  /** -1 dims the water, 1 warms it. Moving water does this by itself. */
+  setMood(mood: number): void;
   start(): void;
   stop(): void;
   /** Touch the water. Both numbers run from 0 to 1, from the top left. */
@@ -55,7 +60,7 @@ const STEP = 1 / 60;
 /** 1 would just cover the water; larger makes the stones larger. */
 const STONE_SCALE = 2.06;
 /** Most tap ripples at once. */
-const MAX_RINGS = 4;
+const MAX_RINGS = 5;
 /** How long a finger must stay before it counts as resting, in milliseconds. */
 const HOLD = 320;
 
@@ -82,6 +87,7 @@ export async function createPond(canvas: HTMLCanvasElement, options: PondOptions
     textures.set(name, texture);
   };
   const cutouts = new Set([...fish.map((f) => f.art), ...pieces.map((p) => p.art)]);
+  if (options.words) for (const name of ["paper-wide", "paper-tall", "letter-folded"]) cutouts.add(name);
   const plain = new Set(["floor", ...fish.map((f) => `${f.art}-shadow`)]);
   try {
     await Promise.all([...[...cutouts].map((n) => load(n, true)), ...[...plain].map((n) => load(n, false))]);
@@ -101,6 +107,7 @@ export async function createPond(canvas: HTMLCanvasElement, options: PondOptions
   const shared = {
     uTime: { value: random() * 200 },
     uDay: { value: day },
+    uMood: { value: 0 },
     uHalf: { value: half },
     uWave: { value: random() * 200 },
     uLight: { value: null as Texture | null },
@@ -139,10 +146,10 @@ export async function createPond(canvas: HTMLCanvasElement, options: PondOptions
   shared.uRipples.value = light.ripples.texture;
   const strip = koiStrip();
   const views = school.koi.map((swimmer, i) => {
-    const { art: name, mirror = false, depth } = fish[i];
+    const { art: name, depth } = fish[i];
     // Koi nearer the surface are drawn later, so they pass over the deeper ones.
     const view = new KoiView(swimmer, strip, picture(name), picture(`${name}-shadow`), shared, {
-      mirror,
+      ...fish[i],
       order: 1 - depth,
     });
     scene.add(view.shade, view.body);
@@ -157,20 +164,31 @@ export async function createPond(canvas: HTMLCanvasElement, options: PondOptions
   });
 
   const rings: Ring[] = [];
-  const ripple = (x: number, y: number, pace = 1) => {
+  const ripple = (x: number, y: number, pace = 1, drop = false) => {
     if (rings.length === MAX_RINGS) rings.shift();
-    rings.push({ x, y, age: 0, pace });
+    rings.push({ x, y, age: 0, pace, drop });
   };
+  // Now and then a drop falls, never twice in the same place or after the same time.
+  const chance = seeded((options.seed ?? Math.floor(random() * 1e9)) + 41);
+  let nextDrop = 3 + chance() * 5;
   const words = options.words && new Words(options.words.root, canvas, picture("petal-4").image as HTMLImageElement, scene, shared);
-  // The letters become these when someone answers. The Ogon lends its shape, in other colours.
-  const shoal = words && new Shoal(Math.min(...school.koi.map((k) => k.length)) / 3);
+  // The letters become these when someone answers.
+  const shoal = words && new Shoal();
   const smallStrip = koiStrip(4, 10);
   const smallViews = (shoal?.koi ?? []).map((k, i) => {
-    const view = new KoiView(k, smallStrip, picture("ogon"), picture("ogon-shadow"), shared, { mirror: i % 2 > 0, order: -10 + i * 0.1, tint: shoal!.tints[i] });
+    const view = new KoiView(k, smallStrip, picture(SMALL[i].art), picture(`${SMALL[i].art}-shadow`), shared, { ...SMALL[i], order: -10 + i * 0.1, tint: shoal!.tints[i] });
     scene.add(view.shade, view.body);
     return view;
   });
-  const opening = words && shoal ? new Opening(school, words, shoal, options.still ? () => {} : options.words!.onPhase, ripple) : null;
+  const pads = () => floats.filter((f) => f.piece.kind === "pad" && f.body.visible).map((f) => f.middle).filter((p) => Math.abs(p.x) < half.x - 0.5 && Math.abs(p.y) < half.y - 0.4);
+  const letters = options.words?.letters;
+  const post =
+    letters
+      ? new Post(school, new Sheet(scene, canvas, letters.sheet, { wide: picture("paper-wide"), tall: picture("paper-tall") }, shared), letters, pads, scene, picture, shared, square, new PlaneGeometry(1, 0.777))
+      : null;
+  if (post && options.seed !== undefined) post.seed = options.seed;
+  const opening = words && shoal && post ? new Opening(school, words, shoal, post, pads, options.still ? () => {} : options.words!.onPhase, ripple) : null;
+  let moodGoal = 0;
   let frame = 0;
   let last = 0;
   let owed = 0;
@@ -185,7 +203,16 @@ export async function createPond(canvas: HTMLCanvasElement, options: PondOptions
     if (seconds > 0.1) return;
     typical += (seconds - typical) * 0.03;
     settled++;
-    if (settled < 90 || typical < 1 / 40 || sharpness < 0.75) return;
+    if (settled < 90 || typical < 1 / 40) return;
+    // First fewer small ripples, then a softer picture. Never fewer koi.
+    if (!light.simple) {
+      light.simple = true;
+      light.resize(half.x, half.y, true);
+      settled = 0;
+      typical = 1 / 60;
+      return;
+    }
+    if (sharpness < 0.75) return;
     sharpness *= 0.85;
     settled = 0;
     typical = 1 / 60;
@@ -221,6 +248,8 @@ export async function createPond(canvas: HTMLCanvasElement, options: PondOptions
     half.set(halfW, halfH);
     school.setBounds(halfW, halfH);
     light.resize(halfW, halfH, small);
+    if (shoal) shoal.scale = clamp(halfW / 5.3, 0.8, 1);
+    post?.resize(halfW, halfH);
     opening?.resize(halfW, halfH);
     floats.forEach((f) => {
       f.place(halfW, halfH, clamp(Math.min(halfW, halfH * 1.2) / 5.6, 0.74, 1));
@@ -243,14 +272,25 @@ export async function createPond(canvas: HTMLCanvasElement, options: PondOptions
     day += (dayGoal - day) * (1 - Math.exp(-dt / 0.9));
     shared.uDay.value = day;
     for (const ring of rings) ring.age += dt * (ring.pace ?? 1);
-    while (rings.length && rings[0].age > 4.2) rings.shift();
+    while (rings.length && rings[0].age > TAP_LIFE) rings.shift();
+    const mood = post?.mood ?? moodGoal;
+    shared.uMood.value += (mood - shared.uMood.value) * (1 - Math.exp(-dt / 1.5));
+    light.calm = 1 + 0.45 * Math.min(shared.uMood.value, 0);
+    nextDrop -= dt * light.calm;
+    if (nextDrop <= 0) {
+      nextDrop = 7 + chance() * 9;
+      if (rings.length < MAX_RINGS - 1) ripple((chance() * 1.7 - 0.85) * half.x, (chance() * 1.7 - 0.85) * half.y, 1, true);
+    }
     // Light moves more slowly at night.
     shared.uWave.value += dt * (0.55 + 0.45 * day);
     school.update(dt);
     light.update(dt);
     words?.update(dt);
     shoal?.update(dt);
-    if (warm) opening?.update(dt);
+    if (warm) {
+      opening?.update(dt);
+      post?.update(dt);
+    }
     for (const item of floats) item.update(dt, shared.uTime.value, rings);
   }
 
@@ -275,6 +315,7 @@ export async function createPond(canvas: HTMLCanvasElement, options: PondOptions
     ripple(at.x, at.y);
     // While the question is on its way, a tap only hurries it.
     if (opening?.arriving) opening.skip();
+    else if (post?.readable) post.close();
     else school.startle(at.x, at.y);
   }
 
@@ -341,6 +382,12 @@ export async function createPond(canvas: HTMLCanvasElement, options: PondOptions
   opening?.begin();
 
   return {
+    setMood(mood) {
+      moodGoal = mood;
+      if (!options.still) return;
+      shared.uMood.value = mood;
+      draw();
+    },
     setMode(mode, now = false) {
       dayGoal = mode === "day" ? 1 : 0;
       if (now || options.still) {
@@ -375,6 +422,7 @@ export async function createPond(canvas: HTMLCanvasElement, options: PondOptions
       [...views, ...smallViews].forEach((v) => v.dispose());
       light.dispose();
       words?.dispose();
+      post?.dispose();
       floats.forEach((f) => f.dispose());
       [strip, smallStrip, sheet, square, water, surface].forEach((x) => x.dispose());
       textures.forEach((t) => t.dispose());

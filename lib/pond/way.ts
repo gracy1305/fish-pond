@@ -1,0 +1,76 @@
+/** Long, easy curves for koi that have somewhere to be. */
+export type Point = { x: number; y: number };
+
+export const bezier = (p: Point[], steps = 120): Point[] =>
+  Array.from({ length: steps + 1 }, (_, i) => {
+    const t = i / steps;
+    const u = 1 - t;
+    const mix = (k: "x" | "y") => u ** 3 * p[0][k] + 3 * u * u * t * p[1][k] + 3 * u * t * t * p[2][k] + t ** 3 * p[3][k];
+    return { x: mix("x"), y: mix("y") };
+  });
+
+export const lengthOf = (path: Point[]) => path.reduce((sum, p, i) => sum + (i ? Math.hypot(p.x - path[i - 1].x, p.y - path[i - 1].y) : 0), 0);
+
+export const ahead = (p: Point, way: number, far: number): Point => ({ x: p.x + Math.cos(way) * far, y: p.y + Math.sin(way) * far });
+
+/** A curve that leaves one way, arrives another, and comes to rest there. */
+export class Way {
+  readonly path: Point[];
+  readonly length: number;
+  private left: number[];
+  private stop: number;
+
+  constructor(from: Point, leaving: number, to: Point, arriving: number, first = 1, last = first) {
+    const curve = bezier([from, ahead(from, leaving, first), ahead(to, arriving + Math.PI, last), to]);
+    this.stop = curve.length - 1;
+    // It goes on a little past the end, so a resting koi still faces the same way.
+    this.path = [...curve, ...Array.from({ length: 20 }, (_, i) => ahead(to, arriving, (i + 1) * 0.15))];
+    this.left = curve.map(() => 0);
+    for (let i = this.stop - 1; i >= 0; i--) this.left[i] = this.left[i + 1] + Math.hypot(curve[i + 1].x - curve[i].x, curve[i + 1].y - curve[i].y);
+    this.length = this.left[0];
+  }
+
+  /** How sharply it bends over the next stretch: 0 is straight. */
+  bend(step: number) {
+    return bendOf(this.path.slice(Math.min(step, this.stop - 12), Math.min(step, this.stop - 12) + 36).filter((_, i) => i % 4 === 0));
+  }
+
+  /** How far there is still to go from this step of the curve. */
+  remaining(step: number) {
+    return this.left[Math.min(step, this.stop)];
+  }
+}
+
+/** The sharpest turn along some points, as one over its radius. */
+const bendOf = (p: Point[]) => {
+  let most = 0;
+  for (let i = 1; i < p.length - 1; i++) {
+    const a = Math.atan2(p[i].y - p[i - 1].y, p[i].x - p[i - 1].x);
+    const b = Math.atan2(p[i + 1].y - p[i].y, p[i + 1].x - p[i].x);
+    const step = (Math.hypot(p[i].x - p[i - 1].x, p[i].y - p[i - 1].y) + Math.hypot(p[i + 1].x - p[i].x, p[i + 1].y - p[i].y)) / 2;
+    most = Math.max(most, Math.abs(Math.atan2(Math.sin(b - a), Math.cos(b - a))) / Math.max(step, 0.02));
+  }
+  return most;
+};
+
+/** Somewhere to end up, facing this way. The less it costs, the better it suits. */
+export type Goal<T> = { at: Point; heading: number; cost: number; as: T };
+
+/** The easiest curve to any of these places that a body this long can really swim, and in view. */
+export function easiest<T>(from: Point, leaving: number, goals: Goal<T>[], length: number, half: Point): { way: Way; cost: number; as: T } {
+  const gentle = 1 / (length * 0.42 + 0.2);
+  const edge = { x: half.x - 0.3 - length * 0.16, y: half.y - 0.3 - length * 0.16 };
+  let best = { cost: Infinity, first: 1, last: 1, goal: goals[0] };
+  for (const goal of goals) {
+    for (const first of [0.6, 1.6, 3, 4.6, 6.5]) {
+      for (const last of [0.6, 1.6, 3, 4.6]) {
+        const path = bezier([from, ahead(from, leaving, first), ahead(goal.at, goal.heading + Math.PI, last), goal.at], 24);
+        const out = path.reduce((sum, q) => sum + Math.max(Math.abs(q.x) - edge.x, 0) + Math.max(Math.abs(q.y) - edge.y, 0), 0);
+        const cost = goal.cost + lengthOf(path) + 9 * Math.max(bendOf(path) / gentle - 1, 0) + 2.5 * out;
+        if (cost < best.cost) best = { cost, first, last, goal };
+      }
+    }
+  }
+  const { goal } = best;
+  return { way: new Way(from, leaving, goal.at, goal.heading, best.first, best.last), cost: best.cost, as: goal.as };
+}

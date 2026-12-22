@@ -110,7 +110,7 @@ export class Words {
     this.meshes = [make(shading, true), make(overlay, false)];
     // On the surface: above the koi and the ripples, and above the pads so nothing hides a letter.
     this.meshes.forEach((m, i) => {
-      m.renderOrder = 8 + i * 0.1;
+      m.renderOrder = 6.7 + i * 0.05;
       m.frustumCulled = m.visible = false;
       scene.add(m);
     });

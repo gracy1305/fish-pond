@@ -1,5 +1,7 @@
 import type { Mode, Pond } from "./engine";
 import { PATIENCE, RETURN, type Phase } from "./opening";
+import { lettersOn } from "./letters";
+import { LINKS_AFTER } from "./post";
 import type { Choice, Line } from "./words";
 
 /** Remembers only that someone has been here, so the opening can be shorter. Never an answer. */
@@ -73,11 +75,30 @@ export async function openPage(root: HTMLElement, options: PageOptions = {}) {
     root.dataset.phase = next;
   };
   show("arriving");
-  const petal = options.art ? options.art("petal-4.webp") : "/pond/petal-4.webp";
-  root.style.setProperty("--petal", `url("${new URL(petal, location.href)}")`);
+  const art = options.art ?? ((file: string) => `/pond/${file}`);
+  for (const [name, file] of [["petal", "petal-4"], ["paper-wide", "paper-wide"], ["paper-tall", "paper-tall"]]) {
+    root.style.setProperty(`--${name}`, `url("${new URL(art(`${file}.webp`), location.href)}")`);
+  }
+  // With a keyboard, the way to close a letter comes next, and then the way to another.
+  let byKeys = false;
+  const page = lettersOn(root);
+  const letters: typeof page = {
+    ...page,
+    open(on) {
+      page.open(on);
+      if (!byKeys) return;
+      if (on) find(".put-away").focus({ preventScroll: true });
+      else later(2.3, () => root.querySelector<HTMLElement>(root.dataset.mood === "okay" ? (water() ? ".buds button:not([hidden])" : ".open-one") : ".another")?.focus({ preventScroll: true }));
+    },
+  };
+  root.addEventListener("click", (e) => (byKeys = e.detail === 0 && e.target instanceof HTMLButtonElement), { signal, capture: true });
+  const buds = [...root.querySelectorAll<HTMLButtonElement>(".buds button")];
+  const find = (name: string) => root.querySelector(name) as HTMLElement;
 
   // Without moving water the same words simply fade in and out, and a timer does the waiting.
   let patience = 0;
+  let unfold = 0;
+  let quietLinks = 0;
   const plain = {
     wait() {
       clearTimeout(patience);
@@ -93,13 +114,43 @@ export async function openPage(root: HTMLElement, options: PageOptions = {}) {
     skip() {
       if (phase() === "arriving") plain.ask(0);
     },
-    choose() {
+    choose(choice: Choice) {
       clearTimeout(patience);
       show("gone");
+      letters.mood(choice);
+      letters.links(false);
+      pond?.setMood({ heavy: -1, okay: 0, good: 1 }[choice]);
+      if (choice === "okay") {
+        plain.rest();
+        return;
+      }
+      plain.letter(choice === "heavy" ? 2 : 1.2);
+      quietLinks = later(LINKS_AFTER[choice] + 2, () => letters.links(true));
+    },
+    letter(delay: number) {
+      clearTimeout(patience);
+      clearTimeout(unfold);
+      unfold = later(delay, () => {
+        letters.write();
+        letters.open(true);
+      });
+    },
+    close() {
+      letters.open(false);
+      plain.rest();
+    },
+    rest() {
+      clearTimeout(patience);
       patience = later(RETURN, () => show("resting"));
     },
     again() {
       clearTimeout(patience);
+      clearTimeout(unfold);
+      clearTimeout(quietLinks);
+      letters.open(false);
+      letters.links(false);
+      letters.mood(null);
+      pond?.setMood(0);
       show("arriving");
       plain.ask(0.3);
     },
@@ -123,15 +174,32 @@ export async function openPage(root: HTMLElement, options: PageOptions = {}) {
     button.addEventListener("click", () => {
       button.blur();
       if (water()) water()?.choose(choice);
-      else plain.choose();
+      else plain.choose(choice);
     }, { signal });
   }
+  // Letters: a bud in the water, or the plain button that stands in for it when nothing moves.
+  const reading = () => root.dataset.letter === "open";
+  const putAway = () => {
+    if (water()) water()?.post.close();
+    else plain.close();
+  };
+  buds.forEach((button, i) => button.addEventListener("click", () => water()?.post.pick(i), { signal }));
+  find(".open-one").addEventListener("click", () => plain.letter(0.1), { signal });
+  find(".another").addEventListener("click", () => {
+    if (water()) water()?.post.another();
+    else {
+      letters.open(false);
+      plain.letter(1.2);
+    }
+  }, { signal });
+  find(".put-away").addEventListener("click", putAway, { signal });
   line("again").addEventListener("click", () => {
     if (water()) water()?.again();
     else plain.again();
     line("question").focus({ preventScroll: true });
   }, { signal });
   document.addEventListener("keydown", (e) => {
+    if (reading() && e.key === "Escape") return putAway();
     if (phase() === "arriving" && ["Enter", " ", "Escape"].includes(e.key) && !(e.target instanceof HTMLButtonElement)) skip();
   }, { signal });
 
@@ -149,7 +217,9 @@ export async function openPage(root: HTMLElement, options: PageOptions = {}) {
   signal.addEventListener("abort", () => (closed = true));
   // A tap on the water skips the wait here too; with moving water the pond handles its own taps.
   root.addEventListener("click", (e) => {
-    if (!water() && !(e.target instanceof HTMLButtonElement)) plain.skip();
+    if (water() || e.target instanceof HTMLButtonElement || e.target instanceof HTMLAnchorElement) return;
+    if (reading()) plain.close();
+    else plain.skip();
   }, { signal });
   try {
     const styled = (e: Element) => document.fonts.load(getComputedStyle(e).font, "How’s today?").catch(() => []);
@@ -165,7 +235,7 @@ export async function openPage(root: HTMLElement, options: PageOptions = {}) {
       still,
       seed: options.seed,
       art: options.art,
-      words: { root, brief, onPhase: show },
+      words: { root, brief, letters, onPhase: show },
     });
     pond = made;
     if (closed) {

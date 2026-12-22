@@ -8,12 +8,14 @@ import {
   OneMinusSrcAlphaFactor,
   ShaderMaterial,
   SrcColorFactor,
+  Vector2,
   Vector4,
   ZeroFactor,
   type IUniform,
   type Texture,
 } from "three";
 import { clamp } from "./random";
+import type { Look } from "./school";
 import { COLUMNS, columnPlace, type Swimmer } from "./swim";
 import { waterChunk } from "./water";
 
@@ -97,7 +99,7 @@ export class KoiView {
     skin: Texture,
     shadow: Texture,
     shared: Record<string, IUniform>,
-    options: { mirror: boolean; order: number; tint?: Vector4 },
+    options: Look & { order: number; tint?: Vector4 },
   ) {
     this.own = {
       uSpine: { value: swimmer.spine },
@@ -112,6 +114,9 @@ export class KoiView {
       uSunk: { value: 0 },
       uShown: { value: 1 },
       uFlow: { value: options.tint ? 1 : 0 },
+      uSlide: { value: new Vector2(...(options.slide ?? [0, 0])) },
+      uPlain: { value: new Vector2(...(options.plain ?? [0, 0])) },
+      uTone: { value: options.tone ?? 1 },
       uTint: { value: options.tint ?? new Vector4(1, 1, 1, 0) },
     };
     const make = (blend: typeof overlay | typeof shading, extra: Record<string, IUniform>, vertexShader: string, fragmentShader: string) =>
@@ -202,7 +207,7 @@ const koiVertex = /* glsl */ `
   void main() {
     vUv = uv;
     vPond = bent();
-    vec2 p = vPond + ripples(vPond).xy * 0.02;
+    vec2 p = vPond + bend(vPond) * 0.085;
     gl_Position = projectionMatrix * viewMatrix * vec4(p, 0.0, 1.0);
   }
 `;
@@ -214,10 +219,31 @@ const koiFragment = /* glsl */ `
   uniform sampler2D uSkin;
   uniform float uDepth, uSunk, uShown;
   uniform vec4 uTint; // a colour of its own, and how much of it
+  uniform vec2 uSlide, uPlain;
+  uniform float uTone;
   ${waterChunk}
   void main() {
     vec4 skin = texture2D(uSkin, vUv); // premultiplied
     if (skin.a < 0.004) discard;
+    float along = (1.0 - vUv.x) * 1.1026 - 0.0515;
+    if (uSlide.x != 0.0) {
+      // Move the markings, not the outline: only well inside the body, and never the face.
+      float across = abs(vUv.y - 0.493) * 0.506;
+      float in_ = smoothstep(0.10, 0.20, along) * (1.0 - smoothstep(0.46, 0.60, along)) * (1.0 - smoothstep(0.035, 0.062, across));
+      vec2 way = uSlide * (1.0 + 0.8 * sin(along * 23.0 + vUv.y * 9.0)) * in_;
+      vec4 other = texture2D(uSkin, vUv + vec2(way.x / 1.1026, way.y / 0.506));
+      skin.rgb = mix(skin.rgb, other.rgb / max(other.a, 0.01) * skin.a, smoothstep(0.9, 1.0, other.a) * step(0.001, in_));
+    }
+    if (uPlain.y > 0.0) {
+      // Orange gives way to the same warm white the rest of the koi has.
+      float wavy = along + 0.018 * sin(vUv.y * 61.0) + 0.012 * sin(vUv.y * 27.0 + 2.0);
+      float bare = 1.0 - smoothstep(uPlain.y * 0.75, uPlain.y, abs(wavy - uPlain.x));
+      skin.rgb = mix(skin.rgb, skin.r * vec3(0.97, 0.93, 0.87), bare);
+    }
+    if (uTone != 1.0) {
+      float grey = dot(skin.rgb, vec3(0.33));
+      skin.rgb = min(grey + (skin.rgb - grey) * (1.0 + (uTone - 1.0) * 3.0), vec3(skin.a));
+    }
     // The same sun and web of light that fall on the stones, a little higher in the water.
     vec4 light = lightAt(vPond + vec2(-0.16, 0.27));
     float sun = light.z;
@@ -234,6 +260,7 @@ const koiFragment = /* glsl */ `
       vec3 own = uTint.rgb * mix(0.50, 1.08, scale) * skin.a;
       color = mix(color, own * mix(vec3(1.0), mix(night, day, uDay), 0.4), uTint.a);
     }
+    color = moodLight(color);
     // Diving, it takes on the colour of the water before it is gone.
     color = mix(color, mix(vec3(0.02, 0.13, 0.15), vec3(0.03, 0.27, 0.30), uDay) * skin.a, smoothstep(0.0, 0.8, uSunk));
     gl_FragColor = vec4(min(color, vec3(skin.a)), skin.a) * (1.0 - smoothstep(0.35, 1.0, uSunk)) * uShown;
@@ -249,7 +276,7 @@ const shadowVertex = /* glsl */ `
     vUv = uv;
     // The deeper the koi, the closer its shadow.
     vec2 p = bent() + vec2(0.34, -0.58) * (1.0 - 0.55 * uDepth);
-    p += refraction(p) * 1.5 + ripples(p).xy * 0.02;
+    p += refraction(p) * 1.5 + bend(p) * 0.12;
     gl_Position = projectionMatrix * viewMatrix * vec4(p, 0.0, 1.0);
   }
 `;
