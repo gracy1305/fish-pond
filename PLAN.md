@@ -3,7 +3,7 @@
 A calm, full-screen koi pond on the web, and a kind little community space.
 On a good day you leave a fish. On a bad day a fish finds you.
 
-**Status:** waiting for approval. No images generated, no website code written.
+**Status:** plan approved 22 December 2026. Now at step 1. No website code written.
 
 ## 1. What the visitor sees
 
@@ -35,12 +35,12 @@ Prices are live Higgsfield quotes from 22 December 2026. Every shape quoted (1:1
 
 | # | Image | Shape | Background | Credits |
 |---|---|---|---|---|
-| 1 | Koi: Kohaku (hero), white with orange | 16:9 | transparent | 2 |
-| 2 | Koi: Showa, black with red and white | 16:9 | transparent | 2 |
-| 3 | Koi: Sanke, white with red and small black marks | 16:9 | transparent | 2 |
+| 1 | Koi: Kohaku (hero), warm ivory white with a few soft-edged orange patches | 16:9 | transparent | 2 |
+| 2 | Koi: Showa, black with white and the Kohaku's warm orange-red | 16:9 | transparent | 2 |
+| 3 | Koi: Sanke, white with the Kohaku's warm orange-red and small black marks | 16:9 | transparent | 2 |
 | 4 | Koi: Bekko, white with black marks | 16:9 | transparent | 2 |
-| 5 | Koi: Ogon, one solid soft metallic colour | 16:9 | transparent | 2 |
-| 6 | Koi: Asagi, blue-grey net pattern with red edges | 16:9 | transparent | 2 |
+| 5 | Koi: Ogon, soft, muted gold | 16:9 | transparent | 2 |
+| 6 | Koi: Asagi, blue-grey net pattern with edges in the Kohaku's warm orange-red | 16:9 | transparent | 2 |
 | 7 | Lily pad A, large | 1:1 | transparent | 2 |
 | 8 | Lily pad B, medium | 1:1 | transparent | 2 |
 | 9 | Lily pad C, small | 1:1 | transparent | 2 |
@@ -57,6 +57,10 @@ Balance: 160 credits. After one pass: **128**.
 
 - **Redos cost 2 credits each**, and I ask before every one.
 - **The pebble floor is the one exception to "transparent background".** It fills the whole screen, so there is nothing to see through. The price is the same.
+
+**One shared colour:** Showa, Sanke and Asagi use the same warm orange-red as the approved Kohaku, never a separate red.
+
+**Every koi must look like** a real photograph: natural and matte, with long sheer fins. Not glossy, not over-sharp, no glow.
 
 **Every koi image must have:** a view from directly above, a straight body with the head pointing right, fins open, the whole fish in frame, even soft light, and no water, shadow or text. The code adds the bend, shadow and water, so a fish that is already curved will not swim properly.
 
@@ -89,10 +93,12 @@ Each step is one small commit. I stop at every **CHECK** for your OK.
 
 5. Set up an empty Next.js site that runs and builds.
 6. Water: pebble floor, gentle movement, and night and day colours.
-7. One Kohaku that bends as it swims. **CHECK: does it feel alive and calm?**
-8. All six koi, with gathering and scattering.
+7. One Kohaku that bends as it swims. **CHECK, with movement to watch: does it feel alive and calm?**
+8. All six koi, with gathering and scattering. **CHECK, with movement to watch**
 9. Lily pads, lotuses, petals and soft shadows.
-10. Test on phone sizes, then tune speed, reduced motion and the no-WebGL version. **CHECK**
+10. Test on phone sizes, then tune speed, reduced motion and the no-WebGL version. **CHECK, with movement to watch**
+
+"Movement to watch" means a short screen recording or a private preview link, never only still pictures.
 
 **C. The three answers**
 
@@ -106,9 +112,10 @@ Each step is one small commit. I stop at every **CHECK** for your OK.
 
 16. Shared database. It stores only which koi, which note and when. No names and no typed text.
 17. Released koi reach other visitors, with a limit on how many one visitor can release.
-18. Put it online. **CHECK before it goes public**
+18. Seed the pond with koi carrying your own notes, so the first visitors always get one. Check that a heavy day always finds a note, even when nobody has released a koi yet.
+19. Put it online. **CHECK before it goes public**
 
-Until step 17, a released fish cannot reach anyone else, so the site should not open to the public before then.
+Until step 17, a released fish cannot reach anyone else, so the site should not open to the public before then. It also does not open until step 18 is done.
 
 ## 6. Decisions for you
 
