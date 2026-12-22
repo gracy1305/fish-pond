@@ -4,7 +4,7 @@ import { Swimmer, type Company, type Nature, type Visitor } from "./swim";
 export type Fish = Nature & { art: string; mirror?: boolean };
 
 /**
- * The Kohaku is the largest and nearest the surface. There is only ever one Ogon.
+ * The Kohaku is the largest and nearest the surface. There is only ever one Ogon and one Showa.
  * Order matters: smaller ponds take the first few.
  */
 export const FISH: Fish[] = [
@@ -15,8 +15,22 @@ export const FISH: Fish[] = [
   { art: "asagi", length: 3.72, depth: 0.68, pace: 0.76, curiosity: 0.7 },
   { art: "bekko", length: 3.36, depth: 0.5, pace: 0.8, curiosity: 0 },
   { art: "sanke", length: 3.0, depth: 0.86, pace: 0.66, curiosity: 0.45, mirror: true },
-  { art: "showa", length: 3.12, depth: 0.78, pace: 0.7, curiosity: 0.55, mirror: true },
+  { art: "asagi", length: 3.0, depth: 0.78, pace: 0.7, curiosity: 0.55, mirror: true },
+  { art: "bekko", length: 2.8, depth: 0.7, pace: 0.72, curiosity: 0.4, mirror: true },
 ];
+
+/**
+ * How much water a screen shows, and how many koi have room in it. Koi look the same size on
+ * most screens; very large monitors show a little more of the pond.
+ */
+export function roomFor(width: number, height: number) {
+  const pixels = width * height;
+  const short = Math.min(width, height);
+  const shape = Math.max(width, height) / short;
+  const area = 160 + 48 * clamp((pixels - 1.4e6) / 1.8e6, 0, 1);
+  const count = short < 600 ? 5 : pixels >= 3.2e6 ? 9 : pixels >= 1.7e6 ? 8 : shape < 1.5 && pixels < 1.2e6 ? 6 : 7;
+  return { area, count };
+}
 
 /** All the koi together. Knows nothing about drawing. */
 export class School {

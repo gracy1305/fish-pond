@@ -3,7 +3,7 @@
 A calm, full-screen koi pond on the web, and a kind little community space.
 On a good day you leave a fish. On a bad day a fish finds you.
 
-**Status:** plan approved 22 December 2026. Step 1 is done. Step 2 is done: all six koi are final, in `art/cutouts` (originals in `art/originals`). Earlier versions are in the git history. Step 3 is done: all ten pond pieces are approved, with the half-open lotus redone once. Steps 4 to 7 are approved. Steps 8 and 9 are built: seven koi (five on phones), curiosity, taps with ripples, lily pads, lotuses and petals. Waiting for approval at the step 8 check. A clearer, sunnier look (sunlight, web of light, eight new plants, koi 20% larger, eight on desktop) is built and waiting for approval from stills. It replaces the earlier milky, hazy and muted notes. Still open before any recording: with eight larger koi, the long swim test fails on crowding, circling and tails over the edge.
+**Status:** plan approved 22 December 2026. Steps 1 to 7 are approved. Steps 8 and 9 are built and waiting at the step 8 check: seven koi on laptops (five on phones, up to nine on very large monitors), curiosity, taps with ripples, sunlight, lily pads, lotuses and petals. The long swim test passes on every screen size. All art is final, in `art/cutouts` (originals in `art/originals`).
 
 ## 1. What the visitor sees
 
@@ -22,7 +22,9 @@ The page opens on the pond, koi already swimming, with one question: **"How's to
 ## 2. Look
 
 - Photo-real koi seen from directly above, with sheer fins.
-- Deep teal water at night, milky jade by day.
+- Clear water. Turquoise-teal like a sunlit pool by day, deep blue-green at night. Only the plants are truly green.
+- Sunlight falls from the top left as a thin web, pale by day and soft gold at night.
+- The eye meets the water first, then the koi, and the stones last. The middle is the calmest and darkest part, because the question goes there.
 - The hero is a white and orange Kohaku, for the balance of bright and calm.
 - Quiet, premium, spacious: a lot of open water and very little text.
 - No sparkles, glow, script fonts or clutter.
@@ -53,7 +55,7 @@ Prices are live Higgsfield quotes from 22 December 2026. Both shapes used here (
 | 16 | Pebble floor | 16:9 | **full picture** | 2 |
 | | **Total, 16 images** | | | **32** |
 
-The balance started at 160 credits. The first Kohaku (2) was not kept. The approved Kohaku (2) and the other five koi (10) brought the balance to 146. Redoing the Showa and Ogon (4) brought it to 142. The ten pond pieces (20) brought it to 122. Redoing the half-open lotus (2) leaves **120**. That was the last Higgsfield image.
+The balance started at 160 credits. The first Kohaku (2) was not kept. The approved Kohaku (2) and the other five koi (10) brought the balance to 146. Redoing the Showa and Ogon (4) brought it to 142. The ten pond pieces (20) brought it to 122. Redoing the half-open lotus (2) brought it to 120. Eight more plants (16), five lily pads and three lotuses, leave **104**. That was the last Higgsfield image. The spiky pink lotus (`lotus-rosette`) is kept in `art/` but not used on the site.
 
 - **Redos cost 2 credits each**, and I ask before every one.
 - **The pebble floor needs no cutout.** It fills the whole screen.
@@ -103,7 +105,7 @@ Each step is one small commit. I stop at every **CHECK** for your OK.
 5. Set up an empty Next.js site that runs and builds.
 6. Water: pebble floor, gentle movement, and night and day colours.
 7. One Kohaku that bends as it swims. **CHECK, with movement to watch: does it feel alive and calm?**
-8. All six koi, with gathering and scattering. **CHECK, with movement to watch**
+8. All six kinds of koi, with gathering and scattering. Five on phones, seven on laptops, up to nine on very large monitors, as long as they do not crowd. Only one Showa and one Ogon at a time. **CHECK, with movement to watch**
 9. Lily pads, lotuses, petals and soft shadows. By day, tone the lotuses down so the koi stay the brightest thing in the pond.
 10. Test on phone sizes, then tune speed, reduced motion and the no-WebGL version. **CHECK, with movement to watch**
 
@@ -111,7 +113,7 @@ Each step is one small commit. I stop at every **CHECK** for your OK.
 
 **C. The three answers**
 
-11. The opening question and typography.
+11. The opening question and typography, in ivory Cormorant Garamond. The dark middle reads well, but koi often cross behind the words, and ivory is hard to read over a white koi. Suggested: koi swim around the words while the question is showing.
 12. Okay: tap a koi, read its note.
 13. Heavy: dim, slow, one koi arrives with a note, plus the support link.
 14. Good: warm light, pick a koi, pick a note, release. Saved on this device only for now.
@@ -121,6 +123,9 @@ Each step is one small commit. I stop at every **CHECK** for your OK.
 
 16. Shared database. It stores only which koi, which note and when. No names and no typed text.
 17. Released koi reach other visitors, with a limit on how many one visitor can release.
+    - The pond can hold unlimited released koi, but only the numbers in step 8 show at once.
+    - They take turns: every minute or so, one slips away under the lily pads and another swims out.
+    - A visitor's own koi always appears right away when they release it.
 18. Seed the pond with koi carrying your own notes, so the first visitors always get one. Check that a heavy day always finds a note, even when nobody has released a koi yet.
 19. Put it online. **CHECK before it goes public**
 

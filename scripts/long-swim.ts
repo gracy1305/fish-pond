@@ -3,7 +3,7 @@
  * Run: npm run test:swim            (or: npm run test:swim -- 1,2,3 phone)
  */
 import { seeded } from "../lib/pond/random";
-import { FISH, School } from "../lib/pond/school";
+import { FISH, roomFor, School } from "../lib/pond/school";
 import { COLUMNS } from "../lib/pond/swim";
 
 const MINUTES = 10;
@@ -14,19 +14,23 @@ const verbose = process.argv.includes("-v");
 
 const only = process.argv[3];
 const screens = [
-  { name: "desktop", aspect: 16 / 9, count: 8 },
-  { name: "tablet", aspect: 4 / 3, count: 8 },
-  { name: "phone", aspect: 9 / 19.5, count: 5 },
+  { name: "laptop", width: 1440, height: 820 },
+  { name: "desktop", width: 1920, height: 950 },
+  { name: "huge", width: 2560, height: 1300 },
+  { name: "tablet", width: 1024, height: 768 },
+  { name: "phone", width: 390, height: 844 },
 ].filter((s) => !only || only.startsWith("-") || s.name === only);
 const visits = ["alone", "visited"] as const;
 
 let failed = false;
-for (const { name, aspect, count } of screens) {
+for (const { name, width, height } of screens) {
+  const { area, count } = roomFor(width, height);
+  const aspect = width / height;
   for (const visit of visits) {
     const total = { looks: 0, out: 0, worstOut: 0, bunch: 0, longBunch: 0, stacked: 0, longStacked: 0, stuck: 0, circles: 0, fold: 0, settle: 0, crossings: 0, middle: 0, resting: 0, near: 0, visitLooks: 0, clipped: 0, dizzy: 0, lingering: 0 };
     const perFish = Array.from({ length: count }, () => ({ out: 0, middle: 0, cross: 0 }));
     for (const seed of seeds) {
-      const halfW = Math.sqrt(160 * aspect) / 2;
+      const halfW = Math.sqrt(area * aspect) / 2;
       const halfH = halfW / aspect;
       const random = seeded(seed);
       const school = new School(FISH.slice(0, count), random);

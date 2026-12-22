@@ -17,7 +17,7 @@ import {
 import { Floating, PIECES, type Ring } from "./floating";
 import { KoiView, koiStrip, overlay } from "./koi";
 import { clamp, seeded } from "./random";
-import { FISH, School } from "./school";
+import { FISH, roomFor, School } from "./school";
 import { Light } from "./light";
 import { floorFragment, floorVertex, surfaceFragment } from "./water";
 
@@ -44,8 +44,6 @@ export type Pond = {
   dispose(): void;
 };
 
-/** The visible water always has this area, so a koi feels the same size on any screen. */
-const POND_AREA = 160;
 const STEP = 1 / 60;
 /** 1 would just cover the water; larger makes the stones larger. */
 const STONE_SCALE = 2.06;
@@ -62,7 +60,7 @@ export async function createPond(canvas: HTMLCanvasElement, options: PondOptions
 
   const shortSide = Math.min(canvas.clientWidth, canvas.clientHeight);
   const small = shortSide < 600;
-  const fish = FISH.slice(0, small ? 5 : 8);
+  const fish = FISH.slice(0, roomFor(canvas.clientWidth, canvas.clientHeight).count);
   const pieces = PIECES;
 
   const loader = new TextureLoader();
@@ -188,7 +186,7 @@ export async function createPond(canvas: HTMLCanvasElement, options: PondOptions
     const height = canvas.clientHeight || 1;
     fitPixels();
     const aspect = width / height;
-    const halfW = Math.sqrt(POND_AREA * aspect) / 2;
+    const halfW = Math.sqrt(roomFor(width, height).area * aspect) / 2;
     const halfH = halfW / aspect;
     camera.left = -halfW;
     camera.right = halfW;

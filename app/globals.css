@@ -7,18 +7,18 @@ body {
   margin: 0;
   height: 100%;
   overflow: hidden;
-  background: #072e33;
+  background: #04202a;
 }
 
 /* The gradients stand in for the water until WebGL has drawn, or if it cannot. */
 .pond {
   position: fixed;
   inset: 0;
-  background: linear-gradient(165deg, #0b3f44, #072e33);
+  background: linear-gradient(165deg, #0a3a42, #04202a);
 }
 
 .pond[data-mode="day"] {
-  background: linear-gradient(165deg, #8db7a3, #6b9c8a);
+  background: linear-gradient(165deg, #2f9096, #0b4a55);
 }
 
 .pond canvas {

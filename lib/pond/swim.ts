@@ -72,7 +72,7 @@ export class Swimmer {
   private planned = 0;
   private nextPlan = 0;
   private lastMiddle = 0;
-  private turnBack: "no" | "to the middle" | "now" = "no";
+  private turnBack: "no" | "to open water" | "now" = "no";
   private turnBackEnds = 0;
   /** How far round it has gone without turning back, in radians. */
   private wound = 0;
@@ -163,24 +163,57 @@ export class Swimmer {
     this.moodEnds = this.time + min + this.random() * (max - min);
   }
 
+  /** How far a full turn, begun here and heading this way, would stray outside open water. */
+  private strays(x: number, y: number, way: number, side: number) {
+    const wide = Math.max(this.length * 0.42, 1.6);
+    const clear = wide + this.margin - this.length * 0.16;
+    const overX = Math.abs(x - Math.sin(way) * side * wide) - Math.max(this.half.x - clear, 0.2);
+    const overY = Math.abs(y + Math.cos(way) * side * wide) - Math.max(this.half.y - clear, 0.2);
+    return Math.max(overX, 0) + Math.max(overY, 0);
+  }
+
   /**
-   * After a lap one way: first swim in to the middle, then turn back there, where there is room.
-   * Beside the bank there is only one way to turn.
+   * After a lap one way: first take a long line to where there is room, then turn back there.
+   * Beside the bank there is only one way to turn, and circling the middle never ends.
    */
   private unwind() {
     const round = Math.abs(this.wound);
+    const back = -Math.sign(this.wound);
     if (round < 3) this.turnBack = "no";
-    else if (this.turnBack === "no" && round > 4.4) this.turnBack = "to the middle";
-    else if (this.turnBack === "to the middle" && this.inMiddle(this.x, this.y, 0.34)) {
-      this.turnBack = "now";
-      this.turnBackEnds = this.time + 7;
-      this.goalEnds = 0;
-      this.nextPlan = 0;
-    } else if (this.turnBack === "now" && this.time > this.turnBackEnds) this.turnBack = "to the middle";
-    if (this.turnBack === "to the middle") {
-      this.goalX = this.goalY = 0;
-      this.goalEnds = this.time + 1;
+    else if ((this.turnBack === "no" && round > 3.8) || (this.turnBack === "now" && this.time > this.turnBackEnds)) {
+      this.turnBack = "to open water";
+      this.turnBackEnds = 0;
     }
+    if (this.turnBack !== "to open water") return;
+
+    const near = Math.hypot(this.goalX - this.x, this.goalY - this.y);
+    const enough = this.turnBackEnds && near < 1.6 ? 0.7 : 0.12;
+    if (this.strays(this.x, this.y, this.heading, back) < enough) {
+      this.turnBack = "now";
+      this.turnBackEnds = this.time + 5;
+      const across = Math.max(this.length * 0.42, 1.6) * 1.9;
+      this.goalX = this.x - Math.sin(this.heading) * back * across;
+      this.goalY = this.y + Math.cos(this.heading) * back * across;
+      this.goalEnds = this.time + 4;
+      this.nextPlan = 0;
+      return;
+    }
+    if (this.time < this.turnBackEnds && near > 1) return;
+    let least = Infinity;
+    for (let i = 0; i < 40; i++) {
+      const x = (this.random() * 2 - 1) * (this.half.x - this.margin - this.length * 0.2);
+      const y = (this.random() * 2 - 1) * (this.half.y - this.margin - this.length * 0.2);
+      const far = Math.hypot(x - this.x, y - this.y);
+      if (far < 2.5) continue;
+      const way = Math.atan2(y - this.y, x - this.x);
+      const effort = this.strays(x, y, way, back) * 3 + Math.abs(turnBetween(way - this.heading)) * 1.2 + far * 0.12;
+      if (effort < least) {
+        least = effort;
+        this.goalX = x;
+        this.goalY = y;
+      }
+    }
+    this.goalEnds = this.turnBackEnds = this.time + 6;
   }
 
   private pickGoal(company: Company) {
@@ -221,7 +254,7 @@ export class Swimmer {
     this.goalEnds = this.time + 7 + this.random() * 6;
   }
 
-  private notice(visitor: Visitor | null) {
+  private notice({ visitor, koi }: Company) {
     if (!visitor || this.curiosity <= 0) {
       this.noticeAt = 0;
       if (this.curious) {
@@ -232,6 +265,8 @@ export class Swimmer {
     }
     if (this.curious || this.time < this.boredUntil || this.startled) return;
     if (Math.hypot(visitor.x - this.x, visitor.y - this.y) > 5 + 12 * this.curiosity) return;
+    // A few come to look, never the whole school.
+    if (koi.filter((k) => k.curious).length >= 3) return;
     if (!this.noticeAt) this.noticeAt = this.time + 0.4 + this.random() * 2.5 * (1.4 - this.curiosity);
     else if (this.time > this.noticeAt) {
       this.noticeAt = 0;
@@ -257,12 +292,15 @@ export class Swimmer {
     const slide = 1 - Math.exp(-step / (pace * (scared ? 0.35 : 0.7)));
     const course = this.speed > 0.15 ? Math.atan2(this.velocityY, this.velocityX) : this.heading;
     const before = Math.hypot(this.goalX - this.x, this.goalY - this.y);
-    const restless = { no: 7, "to the middle": 0, now: 18 }[this.turnBack] * (this.curious ? 0.4 : 1);
+    const restless = { no: 7, "to open water": 0, now: 18 }[this.turnBack] * (this.curious ? 0.4 : 1);
     const shy = this.curious ? 0.4 : this.turnBack === "no" ? 1 : 0.5;
-    const pull = scared ? 4 : this.curious ? 4.5 : 1.9;
+    const pull = scared ? 4 : this.curious ? 4.5 : this.turnBack === "no" ? 1.9 : 5;
     let best = -Infinity;
 
+    const back = -Math.sign(this.wound);
     for (const first of FIRST_TURNS) {
+      // Once it has found room to turn back, it does.
+      if (this.turnBack === "now" && !scared && !this.curious && first * back < 0.3) continue;
       for (const then of THEN_TURNS) {
         let x = this.x;
         let y = this.y;
@@ -285,7 +323,7 @@ export class Swimmer {
           const overX = Math.max(Math.abs(x + cos * L * PIVOT), Math.abs(x - Math.cos(behind) * L * 0.74), Math.abs(x) + L * 0.2) - roomX;
           const overY = Math.max(Math.abs(y + sin * L * PIVOT), Math.abs(y - Math.sin(behind) * L * 0.74), Math.abs(y) + L * 0.2) - roomY;
           const over = Math.max(overX, 0) + Math.max(overY, 0);
-          if (over > 0) cost += 4 * over + 10 * over * over;
+          if (over > 0) cost += 2.4 * over + 6 * over * over;
 
           const when = (i * step) / pace;
           for (const other of company.koi) {
@@ -320,10 +358,13 @@ export class Swimmer {
   private tightest = 0.37;
   private haste = 1;
   private leftCrowd = 0;
+  private partX = 0;
+  private partY = 0;
 
   /** When two lie along each other, the upper one moves on and the deeper one hangs back. */
   private giveWay(company: Company) {
     this.haste = 1;
+    this.partX = this.partY = 0;
     let close = 0;
     for (const other of company.koi) {
       if (other === this) continue;
@@ -333,9 +374,13 @@ export class Swimmer {
       );
       if (d < 2.3) close++;
       if (d > 0.3 * (this.length + other.length) || Math.abs(Math.cos(this.heading - other.heading)) < 0.75) continue;
+      // Ease apart sideways, too.
+      const side = Math.sign((this.x - other.x) * -Math.sin(this.heading) + (this.y - other.y) * Math.cos(this.heading)) || 1;
+      this.partX -= Math.sin(this.heading) * side * 0.26;
+      this.partY += Math.cos(this.heading) * side * 0.26;
       if (this.depth > other.depth) this.haste = 0.4;
       else {
-        this.haste = 1.2;
+        this.haste = 1.15;
         if (this.mood === "rest" && !this.curious) {
           this.mood = "swim";
           this.moodEnds = this.time + 4 + this.random() * 3;
@@ -353,6 +398,30 @@ export class Swimmer {
       this.moodEnds = this.time + 4 + this.random() * 3;
       this.pickGoal(company);
     }
+  }
+
+  private cushionX = 0;
+  private cushionY = 0;
+  private easeX = 0;
+  private easeY = 0;
+
+  /** Beside the bank the water pushes back a little, so a swinging tail stays in view. */
+  private feelBank() {
+    this.pose();
+    const past = { left: 0, right: 0, down: 0, up: 0 };
+    for (let c = 0; c <= COLUMNS; c += 4) {
+      const wide = (c > COLUMNS * 0.2 && c < COLUMNS * 0.62 ? 0.17 : 0.05) * this.length;
+      const x = this.spine[c * 3];
+      const y = this.spine[c * 3 + 1];
+      const acrossX = Math.abs(Math.sin(this.spine[c * 3 + 2])) * wide;
+      const acrossY = Math.abs(Math.cos(this.spine[c * 3 + 2])) * wide;
+      past.right = Math.max(past.right, x + acrossX - this.half.x + 0.45);
+      past.left = Math.max(past.left, -x + acrossX - this.half.x + 0.45);
+      past.up = Math.max(past.up, y + acrossY - this.half.y + 0.45);
+      past.down = Math.max(past.down, -y + acrossY - this.half.y + 0.45);
+    }
+    this.cushionX = clamp((past.left - past.right) * 1.1, -0.5, 0.5);
+    this.cushionY = clamp((past.down - past.up) * 1.1, -0.5, 0.5);
   }
 
   update(dt: number, company: Company) {
@@ -375,7 +444,7 @@ export class Swimmer {
     }
     this.fright *= Math.exp(-dt / 0.95);
 
-    this.notice(company.visitor);
+    this.notice(company);
     if (t > this.moodEnds) this.pickMood();
     if (this.inMiddle(this.x, this.y, 0.4)) this.lastMiddle = t;
 
@@ -395,12 +464,13 @@ export class Swimmer {
     } else {
       if (!this.startled) this.unwind();
       const arrived = Math.hypot(this.goalX - this.x, this.goalY - this.y) < 1.3;
-      if (this.turnBack !== "to the middle" && (t > this.goalEnds || arrived)) this.pickGoal(company);
+      if (this.turnBack !== "to open water" && (t > this.goalEnds || (arrived && this.turnBack === "no"))) this.pickGoal(company);
     }
 
     if (t > this.nextPlan) {
       this.tightest = this.plan(company);
       this.giveWay(company);
+      this.feelBank();
       this.nextPlan = t + (this.startled ? 0.12 : 0.3 + this.random() * 0.15);
     }
 
@@ -424,8 +494,10 @@ export class Swimmer {
     const slip = ease(scared ? 0.35 : 0.7);
     this.velocityX += (Math.cos(this.heading) * this.speed - this.velocityX) * slip;
     this.velocityY += (Math.sin(this.heading) * this.speed - this.velocityY) * slip;
-    this.x += this.velocityX * dt;
-    this.y += this.velocityY * dt;
+    this.easeX += (this.cushionX + this.partX - this.easeX) * ease(0.6);
+    this.easeY += (this.cushionY + this.partY - this.easeY) * ease(0.6);
+    this.x += (this.velocityX + this.easeX) * dt;
+    this.y += (this.velocityY + this.easeY) * dt;
 
     this.beat += Math.PI * 2 * (0.2 + 0.36 * this.effort + 0.5 * this.fright) * this.rhythm * dt;
     this.finBeat += Math.PI * 2 * (0.2 + 0.05 * this.finDrift(t)) * dt;

@@ -80,19 +80,30 @@ def shadow(name: str) -> None:
     )
 
 
-# The first pads and lotuses are greyer than the newer ones; this brings them into line.
-FRESH = {"lily-pad-large": (0.80, 1.22, 0.62), "lily-pad-medium": (0.72, 1.24, 0.58), "lily-pad-small": (0.92, 1.24, 0.60),
-         "lotus-half-open": (0.95, 0.70, 0.82), "lotus-open": (0.95, 0.74, 0.86)}
+# Small colour corrections, so every pad is the same natural green and the lotuses agree.
+# Red, green, blue, then how much to deepen the detail.
+TONE = {
+    "lily-pad-large": (0.88, 1.14, 0.78, 1.35), "lily-pad-medium": (0.80, 1.16, 0.74, 1.35),
+    "lily-pad-small": (0.90, 1.08, 0.84, 1.35), "lily-pad-broad": (0.72, 0.82, 0.84, 1.15),
+    "lily-pad-curled": (0.58, 0.72, 0.92, 1.15), "lily-pad-young": (0.62, 0.72, 0.92, 1.15),
+    "lily-pad-trio": (0.64, 0.75, 0.92, 1.15),
+    "lotus-half-open": (1.06, 0.78, 0.92, 1.35), "lotus-open": (1.06, 0.80, 0.94, 1.35),
+}
 
 
 def floating(name: str, size: int) -> None:
     """Centre the piece in a square with a clear border, so it can turn and cast a soft shadow."""
     piece = Image.open(ROOT / "art/cutouts" / f"{name}.png").convert("RGBA")
     piece = piece.crop(piece.getchannel("A").point(lambda v: 255 if v > 20 else 0).getbbox())
-    if name in FRESH:
+    if name in TONE:
         a = np.asarray(piece).astype(np.float32) / 255
         mid = np.median(a[a[..., 3] > 0.9][:, :3], 0)
-        a[..., :3] = np.clip(mid * np.power(np.maximum(a[..., :3], 0) / mid, 1.35) * np.array(FRESH[name]) * 1.12, 0, 1)
+        tone = np.array(TONE[name][:3])
+        if TONE[name][3] < 1.2:
+            # Pale folds and water drops have little green in them, so they stay a quiet pale green.
+            strength = np.clip((1 - a[..., 2] / np.maximum(a[..., 1], 1e-3) - 0.18) / 0.30, 0, 1)[..., None]
+            tone = np.array((0.66, 0.74, 0.64)) * (1 - strength) + tone * strength
+        a[..., :3] = np.clip(mid * np.power(np.maximum(a[..., :3], 0) / mid, TONE[name][3]) * tone, 0, 1)
         piece = Image.fromarray((a * 255).round().astype("uint8"))
     inner = round(size * 0.84)
     piece.thumbnail((inner, inner), Image.LANCZOS)
@@ -113,7 +124,7 @@ def floor() -> None:
     )
 
 
-for old in OUT.glob("floor-soft.webp"):
+for old in OUT.glob("lotus-rosette.webp"):
     old.unlink()
 koi("kohaku", 1464, 0.17)
 for other in ("sanke", "showa", "ogon", "asagi", "bekko"):
@@ -123,7 +134,7 @@ for every in ("kohaku", "sanke", "showa", "ogon", "asagi", "bekko"):
 for piece, pixels in {
     "lily-pad-large": 720, "lily-pad-medium": 520, "lily-pad-small": 400,
     "lily-pad-broad": 640, "lily-pad-curled": 680, "lily-pad-fresh": 560, "lily-pad-young": 380, "lily-pad-trio": 480,
-    "lotus-golden": 520, "lotus-rosette": 460, "lotus-bud": 320,
+    "lotus-golden": 520, "lotus-bud": 320,
     "lotus-open": 400, "lotus-half-open": 380,
     "petal-1": 128, "petal-2": 128, "petal-3": 128, "petal-4": 128,
 }.items():

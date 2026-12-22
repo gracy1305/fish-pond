@@ -201,7 +201,7 @@ const koiFragment = /* glsl */ `
     vec4 skin = texture2D(uSkin, vUv); // premultiplied
     if (skin.a < 0.004) discard;
     // The same sun and web of light that fall on the stones, a little higher in the water.
-    vec3 light = lightAt(vPond + vec2(-0.16, 0.27));
+    vec4 light = lightAt(vPond + vec2(-0.16, 0.27));
     float sun = light.z;
     light *= 1.0 - 0.55 * uDepth;
     float line = 0.85 * light.x + 0.30 * light.y;
@@ -235,6 +235,6 @@ const shadowFragment = /* glsl */ `
   uniform float uDay;
   void main() {
     float a = texture2D(uShadow, vUv).r * mix(0.72, 0.80, uDay);
-    gl_FragColor = vec4(mix(vec3(1.0), vec3(0.03, 0.15, 0.15), a), 1.0);
+    gl_FragColor = vec4(mix(vec3(1.0), vec3(0.04, 0.24, 0.28), a), 1.0);
   }
 `;

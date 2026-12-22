@@ -40,14 +40,14 @@ export const PIECES: Piece[] = [
     { art: "lily-pad-fresh", kind: "pad", size: 2.3, turn: -1.2, layer: 1, at: [0.45, 2.7] },
     { art: "lily-pad-young", kind: "pad", size: 1.45, turn: 0.5, layer: 2, at: [2.15, 1.55] },
     { art: "lily-pad-trio", kind: "pad", size: 1.7, turn: 0.4, at: [4.85, 0.2], only: "wide" },
-    { art: "lotus-rosette", kind: "lotus", size: 1.75, turn: 0.7, at: [1.15, 1.6] },
+    { art: "lotus-open", kind: "lotus", size: 1.85, turn: 0.7, at: [1.15, 1.6] },
     { art: "lotus-half-open", kind: "lotus", size: 1.05, turn: 0.3, at: [2.85, 0.75] },
   ]),
   ...group([1, -1], [
     { art: "lily-pad-broad", kind: "pad", size: 2.5, turn: 3.9, at: [0.25, 0.35] },
     { art: "lily-pad-young", kind: "pad", size: 1.35, turn: 2.4, layer: 1, at: [1.55, 0.95] },
     { art: "lily-pad-small", kind: "pad", size: 1.15, turn: 5.1, at: [0.45, 2.1] },
-    { art: "lotus-open", kind: "lotus", size: 1.35, turn: 1.0, at: [0.7, 1.15] },
+    { art: "lotus-golden", kind: "lotus", size: 1.35, turn: 2.3, at: [0.7, 1.15] },
   ]),
   // The sun comes in here, so this corner stays the most open.
   ...group([-1, 1], [
@@ -225,6 +225,6 @@ const floatingShadow = /* glsl */ `
       a += textureLod(uArt, vUv + vec2(x, y) * 0.018, uBlur).a;
     vec2 rim = min(vUv, 1.0 - vUv);
     a *= 0.74 / 4.0 * smoothstep(0.0, 0.05, min(rim.x, rim.y));
-    gl_FragColor = vec4(mix(vec3(1.0), vec3(0.04, 0.16, 0.15), a), 1.0);
+    gl_FragColor = vec4(mix(vec3(1.0), vec3(0.05, 0.22, 0.25), a), 1.0);
   }
 `;
