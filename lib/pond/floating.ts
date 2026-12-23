@@ -60,7 +60,7 @@ export const PIECES: Piece[] = [
 ];
 
 /** Where a corner piece rests, and how large everything is, in a pond of this shape. */
-const sizeIn = (halfWidth: number, halfHeight: number) => clamp(Math.min(halfWidth, halfHeight * 1.2) / 5.6, 0.74, 1);
+export const sizeIn = (halfWidth: number, halfHeight: number) => clamp(Math.min(halfWidth, halfHeight * 1.2) / 5.6, 0.74, 1);
 const isIn = ({ only }: Piece, halfWidth: number, halfHeight: number) => !only || only === (halfWidth > halfHeight ? "wide" : "tall");
 const restingAt = ({ corner, at }: Piece, halfWidth: number, halfHeight: number, scale: number) => ({
   x: corner ? corner[0] * (halfWidth - at[0] * scale) : at[0] * halfWidth,

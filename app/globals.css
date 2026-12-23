@@ -1079,3 +1079,239 @@ body {
   outline: 2px solid #e6efe9;
   outline-offset: 3px;
 }
+
+/* The small folded paper, half under a pad. */
+.words .corner {
+  --x: 58px;
+  --y: 31%;
+  --wide: 86px;
+  position: absolute;
+  top: var(--y);
+  left: var(--x);
+  width: max(var(--wide), 48px);
+  height: max(var(--wide) * 1.25, 60px);
+  padding: 0;
+  transform: translate(-50%, -50%);
+  visibility: visible;
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.corner img {
+  position: absolute;
+  inset: 50% auto auto 50%;
+  width: 170%;
+  transform: translate(-50%, -50%) rotate(20deg);
+  transition: transform 0.5s ease;
+}
+
+.corner:hover img {
+  transform: translate(-50%, -54%) rotate(24deg) scale(1.06);
+}
+
+.corner[data-drawn] img {
+  display: none;
+}
+
+.words .corner:focus-visible {
+  outline: 2px solid #f6eedf;
+  outline-offset: 4px;
+  border-radius: 10px;
+}
+
+.pond:is([data-leave], [data-play]) .words .corner {
+  pointer-events: none;
+}
+
+.pond[data-leave] .words .corner {
+  visibility: hidden;
+}
+
+/* While the paper is unfolded, everything else steps back. */
+.pond[data-paper] .words > :not(.corner) {
+  opacity: 0 !important;
+  transition: opacity 0.4s ease;
+}
+
+.unfolded {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: rgb(2 32 40 / 34%);
+  visibility: hidden;
+  opacity: 0;
+  transition: opacity 0.7s ease, visibility 0s 0.7s;
+}
+
+.pond[data-paper] .unfolded {
+  visibility: visible;
+  opacity: 1;
+  transition: opacity 0.7s ease;
+}
+
+/* It is ruled every 4.146% of its height; every row of writing sits on a line. */
+.lined {
+  --tall: min(94vh, 136vw, 860px);
+  --rule: calc(var(--tall) * 0.04146);
+  position: relative;
+  width: calc(var(--tall) * 0.6882);
+  height: var(--tall);
+  padding: calc(var(--tall) * 0.038) calc(var(--tall) * 0.0688 * 0.95) 0;
+  background: var(--lined) center / 100% 100% no-repeat;
+  color: #0f3436;
+  font-family: "Instrument Serif", Georgia, serif;
+  filter: drop-shadow(0 18px 26px rgb(2 32 40 / 42%));
+  transform: translate(-32vw, -18vh) rotate(-7deg) scale(0.2);
+  transition: transform 0.8s cubic-bezier(0.25, 0.8, 0.3, 1);
+}
+
+@supports (height: 94svh) {
+  .lined {
+    --tall: min(94svh, 136vw, 860px);
+  }
+}
+
+.pond[data-paper] .lined {
+  transform: none;
+}
+
+:root[data-mode="night"] .lined {
+  filter: brightness(0.86) saturate(0.85) drop-shadow(0 18px 26px rgb(2 20 28 / 60%));
+}
+
+.lined button {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.lined button:focus-visible {
+  outline: 2px solid #0f3436;
+  outline-offset: 1px;
+  border-radius: 6px;
+}
+
+.tabs {
+  display: flex;
+  justify-content: center;
+  gap: calc(var(--tall) * 0.045);
+  height: calc(var(--rule) * 1.94);
+  align-items: flex-end;
+}
+
+.lined .tab {
+  min-height: 44px;
+  padding: 0 6px;
+  font-size: max(calc(var(--tall) * 0.0285), 17px);
+  opacity: 0.66;
+  text-decoration: underline 1px transparent;
+  text-underline-offset: 0.28em;
+  transition: opacity 0.3s ease, text-decoration-color 0.3s ease;
+}
+
+.lined .tab:is([aria-selected="true"], :hover) {
+  opacity: 1;
+}
+
+.lined .tab[aria-selected="true"] {
+  text-decoration-color: currentcolor;
+}
+
+.page h2 {
+  margin: 0;
+  font-size: calc(var(--tall) * 0.043);
+  font-weight: 400;
+  line-height: calc(var(--rule) * 2);
+  text-align: center;
+  transform: translateY(0.4em);
+}
+
+.page ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.page li button {
+  display: flex;
+  align-items: baseline;
+  width: 100%;
+  height: calc(var(--rule) * 2);
+  padding: 0 calc(var(--tall) * 0.012);
+  font-size: calc(var(--tall) * 0.0365);
+  font-style: italic;
+  line-height: calc(var(--rule) * 2);
+  text-align: left;
+  white-space: nowrap;
+}
+
+.page li button > span {
+  position: relative;
+  top: 0.68em;
+}
+
+.page li button > span:first-of-type {
+  transition: transform 0.35s ease;
+}
+
+.page li button > .many {
+  top: 0.98em;
+}
+
+.page li button:not(:disabled):is(:hover, :focus-visible) > span:first-of-type {
+  transform: translateX(0.25em);
+}
+
+.page li button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.many {
+  margin-left: auto;
+  font-size: max(0.66em, 14px);
+  font-style: normal;
+  opacity: 0.78;
+}
+
+.page li img {
+  align-self: center;
+  width: calc(var(--tall) * 0.074);
+  height: calc(var(--tall) * 0.074);
+  margin-right: calc(var(--tall) * 0.022);
+  object-fit: contain;
+}
+
+#page-things {
+  padding-top: calc(var(--rule) * 1);
+}
+
+.page .sorry {
+  margin: 0;
+  font-size: max(calc(var(--tall) * 0.024), 15px);
+  line-height: var(--rule);
+  text-align: center;
+}
+
+.lined .fold {
+  position: absolute;
+  bottom: calc(var(--tall) * 0.03);
+  left: 50%;
+  min-height: 44px;
+  padding: 0 14px;
+  font-size: max(calc(var(--tall) * 0.027), 16px);
+  transform: translateX(-50%);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lined,
+  .page li button > span:first-of-type {
+    transform: none !important;
+    transition: none;
+  }
+}

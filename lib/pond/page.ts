@@ -3,6 +3,7 @@ import { PATIENCE, type Phase } from "./opening";
 import { lettersOn, seenQuotes } from "./letters";
 import { Mail } from "./mail";
 import { leavingOn } from "./leaving";
+import { paperOn } from "./paper";
 import { LINKS_AFTER, RETURN, type Manner } from "./post";
 import { make } from "./page-parts";
 import type { Yours } from "./own";
@@ -270,7 +271,7 @@ export async function openPage(root: HTMLElement, options: PageOptions = {}) {
   };
   const openMine = () => {
     const own = mail.own;
-    if (!own || leaving.on || reading()) return;
+    if (!own || leaving.on || reading() || paper.open) return;
     const moving = water();
     if (moving) {
       if (phase() !== "gone") moving.dismiss();
@@ -287,6 +288,33 @@ export async function openPage(root: HTMLElement, options: PageOptions = {}) {
     if (!water()) return openMine();
     pond?.own?.find(pond.half);
   }, { signal });
+
+  // The folded paper in the corner, and what is written inside it.
+  const paper = paperOn(root, {
+    art,
+    letters: () => mail.letters,
+    notice: (noticed) => pond?.paper({ noticed }),
+    opened(open) {
+      pond?.paper({ away: open });
+      if (open && reading()) putAway();
+    },
+    bring(subject) {
+      about = subject;
+      const moving = water();
+      if (moving) {
+        if (phase() === "gone") moving.post.bring(subject);
+        else moving.dismiss(subject);
+        return;
+      }
+      if (phase() !== "gone") plain.dismiss();
+      letters.links(false);
+      plain.letter(1.2);
+      void mail.ask(1, subject);
+    },
+    play: () => {},
+    moves: () => pond !== null,
+    signal,
+  });
 
   const skip = () => (water() ? water()?.skip() : plain.skip());
 
@@ -382,7 +410,7 @@ export async function openPage(root: HTMLElement, options: PageOptions = {}) {
   signal.addEventListener("abort", () => (closed = true));
   // A tap on the water skips the wait here too; with moving water the pond handles its own taps.
   root.addEventListener("click", (e) => {
-    if (water() || leaving.on || e.target instanceof HTMLButtonElement || e.target instanceof HTMLAnchorElement) return;
+    if (water() || leaving.on || paper.open || e.target instanceof HTMLButtonElement || e.target instanceof HTMLAnchorElement) return;
     if (reading()) plain.close();
     else plain.skip();
   }, { signal });
@@ -402,7 +430,7 @@ export async function openPage(root: HTMLElement, options: PageOptions = {}) {
       still,
       seed: options.seed,
       art: options.art,
-      words: { root, brief, letters, mail, onPhase: show, onYours, onOwn: openMine },
+      words: { root, brief, letters, mail, onPhase: show, onYours, onOwn: openMine, onCorner: paper.place },
     });
     pond = made;
     if (closed) {

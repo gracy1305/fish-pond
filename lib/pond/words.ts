@@ -307,12 +307,17 @@ export class Words {
   update(dt: number) {
     this.time += dt;
     this.step = dt;
+    this.seen += ((this.hidden ? 0 : 1) - this.seen) * (1 - Math.exp(-dt / 0.3));
     for (const line of LINES) {
       const now = this.glow.get(line) ?? 0;
       this.glow.set(line, now + ((this.over === line ? 1 : 0) - now) * (1 - Math.exp(-dt / 0.35)));
     }
     this.write();
   }
+
+  /** Out of sight while something else is in the middle. */
+  hidden = false;
+  private seen = 1;
 
   private write() {
     let any = false;
@@ -324,6 +329,7 @@ export class Words {
       const down = drifts ? ease((gone - DRIFT + 4) / 4) : ease(gone / (l.melts ? MELT : FALL));
       let level = up * (1 - down);
       any ||= level > 0;
+      level *= this.seen;
       const below = 1 - up;
       // Set moving by the ripple, then carried more and more slowly.
       const t = drifts ? Math.max(gone, 0) : 0;

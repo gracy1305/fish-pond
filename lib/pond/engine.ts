@@ -27,6 +27,7 @@ import { Leave } from "./leave";
 import type { Letters } from "./letters";
 import { KINDS, NATURAL, type Koi } from "./kinds";
 import { Own, type Yours } from "./own";
+import { Corner, type Place } from "./corner";
 import { Post } from "./post";
 import { Sheet } from "./sheet";
 import { floorFragment, floorVertex, surfaceFragment, TAP_LIFE } from "./water";
@@ -43,7 +44,7 @@ export type PondOptions = {
   /** Where each picture lives; the preview page swaps in its own. */
   art?: (file: string) => string;
   /** The page's real text, to be drawn as part of the water. */
-  words?: { root: HTMLElement; brief: boolean; letters: Letters; mail: Mail; onPhase: (phase: Phase) => void; onYours: (yours: Yours) => void; onOwn: () => void };
+  words?: { root: HTMLElement; brief: boolean; letters: Letters; mail: Mail; onPhase: (phase: Phase) => void; onYours: (yours: Yours) => void; onOwn: () => void; onCorner: (place: Place) => void };
 };
 
 export type Pond = {
@@ -65,6 +66,8 @@ export type Pond = {
   keepClear(texts: PageText[], choosing?: string | null): void;
   /** The visitor's own koi, when there is one. */
   own: Own | null;
+  /** The folded paper: someone is about to take it, or it is unfolded in the middle. */
+  paper(state: { noticed?: boolean; away?: boolean }): void;
   /** Half the pond's width and height, in its own units. */
   readonly half: { x: number; y: number };
   /** Without movement: this visitor's koi is simply there. */
@@ -106,7 +109,7 @@ export async function createPond(canvas: HTMLCanvasElement, options: PondOptions
     textures.set(name, texture);
   };
   const cutouts = new Set([...fish.map((f) => f.art), ...pieces.map((p) => p.art)]);
-  if (options.words) for (const name of ["paper-wide", "paper-tall", "letter-folded", "petal-3", "petal-4", ...SMALL.map((s) => s.art)]) cutouts.add(name);
+  if (options.words) for (const name of ["paper-wide", "paper-tall", "paper-folded", "letter-folded", "petal-3", "petal-4", ...SMALL.map((s) => s.art)]) cutouts.add(name);
   const plain = new Set(["floor", ...[...fish, ...(options.words ? SMALL : [])].map((f) => `${f.art}-shadow`)]);
   try {
     await Promise.all([...[...cutouts].map((n) => load(n, true)), ...[...plain].map((n) => load(n, false))]);
@@ -258,6 +261,7 @@ export async function createPond(canvas: HTMLCanvasElement, options: PondOptions
       : null;
   const leave = post && new Leave(school, letterSheet!, letters!, post, turns, pads, (name) => textures.get(name), scene, strip, shared, square, envelope);
   const own = post && new Own(school, post, scene, picture, shared, square);
+  const corner = options.words ? new Corner(scene, square, picture("paper-folded"), shared) : null;
   if (leave) leave.onSettled = (koi) => own!.has(koi);
   /** Someone who left a koi has come back: it swims out from under the pads to meet them. */
   let met = false;
@@ -350,6 +354,7 @@ export async function createPond(canvas: HTMLCanvasElement, options: PondOptions
     post?.resize(halfW, halfH);
     leave?.resize(halfW, halfH);
     turns.resize(halfW, halfH);
+    if (corner) options.words!.onCorner(corner.resize(halfW, halfH));
     keepClear();
     opening?.resize(halfW, halfH);
     floats.forEach((f) => {
@@ -387,6 +392,7 @@ export async function createPond(canvas: HTMLCanvasElement, options: PondOptions
     school.update(dt);
     light.update(dt);
     words?.update(dt);
+    corner?.update(dt);
     shoal?.update(dt);
     if (warm) {
       opening?.update(dt);
@@ -548,6 +554,15 @@ export async function createPond(canvas: HTMLCanvasElement, options: PondOptions
     leave,
     own,
     half,
+    paper({ noticed, away }) {
+      if (!corner) return;
+      corner.noticed = noticed ?? corner.noticed;
+      corner.away = away ?? corner.away;
+      if (words) words.hidden = corner.away;
+      if (!options.still) return;
+      corner.update(3);
+      draw();
+    },
     advance(seconds, andDraw = true) {
       const steps = Math.round(seconds / STEP);
       for (let i = 0; i < steps; i++) tick(STEP);
@@ -567,6 +582,7 @@ export async function createPond(canvas: HTMLCanvasElement, options: PondOptions
       post?.dispose();
       leave?.dispose();
       own?.dispose();
+      corner?.dispose();
       floats.forEach((f) => f.dispose());
       [strip, smallStrip, sheet, square, envelope, water, surface].forEach((x) => x.dispose());
       textures.forEach((t) => t.dispose());
