@@ -57,6 +57,8 @@ const PLAN_STEPS = 12;
 export class Swimmer {
   length: number;
   readonly depth: number;
+  /** 1 with its mouth wide open. */
+  mouth = 0;
   readonly pace: number;
   x = 0;
   y = 0;

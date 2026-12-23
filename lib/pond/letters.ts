@@ -1,5 +1,6 @@
-import type { Gift } from "./mail";
+import type { Gift, Words } from "./mail";
 import { QUOTES, type Quote } from "./quotes";
+import { GLAD, subjectFor, subjectOf } from "./subjects";
 import type { Choice } from "./words";
 
 /** Remembers which letters this browser has shown, so none comes back too soon. Never an answer. */
@@ -12,15 +13,18 @@ export type BudPlace = { x: number; y: number } | null;
 export type Letters = {
   readonly sheet: HTMLElement;
   /** Put a letter on the sheet, not yet to be seen: the one a stranger left, or else the next of our own. */
-  write(gift?: Gift | null): void;
-  /** Put this quote on it. */
-  put(quote: Quote, stranger?: boolean): void;
+  write(gift: Gift | null, heavy: boolean, about: string | null): void;
+  /** Put these words on it, with a small line below: who left them, or who has found them. */
+  put(words: Words | null, from?: string): void;
+  /** The letter from a stranger that is on the sheet, if it is one. */
+  readonly gift: Gift | null;
   /** Make the sheet only as large as its words need. */
   fit(): void;
   open(open: boolean): void;
   links(shown: boolean): void;
   buds(places: BudPlace[]): void;
-  mood(choice: Choice | null): void;
+  /** Asked: nobody said how today is, but something was chosen from the paper. */
+  mood(choice: Choice | "asked" | null): void;
 };
 
 let seen: number[] | null = null;
@@ -49,13 +53,19 @@ export function showing({ id }: Quote) {
   }
 }
 
+/** Our own quotes for this moment: about one subject, or anything that suits the day. */
+export const quotesFor = (heavy: boolean, about: string | null) =>
+  QUOTES.filter((q) => (about ? subjectFor(q.id)?.id === about : !(heavy && subjectFor(q.id)?.id === GLAD)));
+
 /** Any quote that has not been shown yet; once all have, they begin again, but never with the same one. */
 export function nextQuote(quotes: Quote[] = QUOTES, chance = Math.random): Quote {
   const shown = known();
   let left = quotes.filter((q) => !shown.includes(q.id));
   if (!left.length) {
     left = quotes.filter((q) => q.id !== shown[shown.length - 1]);
-    shown.length = 0;
+    // Only these begin again; the others have not had their turn.
+    const again = quotes.map((q) => q.id);
+    seen = shown.filter((id) => !again.includes(id));
   }
   return left[Math.floor(chance() * left.length)] ?? quotes[0];
 }
@@ -63,33 +73,67 @@ export function nextQuote(quotes: Quote[] = QUOTES, chance = Math.random): Quote
 /** Straight marks in the file become curved ones on the paper. */
 const curved = (text: string) => text.replace(/'/g, "’");
 
+/** How large a note is written, compared to a quote. */
+export const noteSize = (text: string) => {
+  const long = text.length + 14 * (text.match(/\n/g)?.length ?? 0);
+  return long < 50 ? 1 : long < 90 ? 0.86 : long < 140 ? 0.76 : 0.66;
+};
+
 export function lettersOn(root: HTMLElement): Letters {
   const find = (name: string) => root.querySelector(name) as HTMLElement;
   const sheet = find(".letter");
+  let gift: Gift | null = null;
   const buttons = [...root.querySelectorAll<HTMLElement>(".buds button")];
   const fit = () => {
-    const [first, credit, from] = [find(".letter blockquote"), find(".letter .title"), find(".letter .from")];
-    const last = from.textContent ? from : credit;
-    for (let size = 0.66; size <= 1.001; size += 0.02) {
-      sheet.style.setProperty("--fit", String(Math.min(size, 1).toFixed(2)));
-      const tall = last.offsetTop + last.offsetHeight - first.offsetTop;
-      const oneLine = credit.offsetHeight < 1.7 * parseFloat(getComputedStyle(credit).fontSize);
-      if (oneLine && tall < sheet.offsetHeight * (sheet.offsetWidth > sheet.offsetHeight ? 0.7 : 0.72) && first.scrollWidth <= first.clientWidth) break;
+    const lines = [".about", "blockquote", ".author", ".title", ".from"].map((n) => find(`.letter ${n}`)).filter((e) => e.textContent && e.offsetHeight);
+    const [quote, credit] = [find(".letter blockquote"), find(".letter .title")];
+    if (!lines.length || !quote.textContent) return;
+    const note = sheet.hasAttribute("data-note");
+    const fits = () => {
+      const last = lines[lines.length - 1];
+      const tall = last.offsetTop + last.offsetHeight - lines[0].offsetTop;
+      const oneLine = note || credit.offsetHeight < 1.7 * parseFloat(getComputedStyle(credit).fontSize);
+      return oneLine && tall < sheet.offsetHeight * (sheet.offsetWidth > sheet.offsetHeight ? 0.74 : 0.76) && quote.scrollWidth <= quote.clientWidth;
+    };
+    // First more paper, and only if that is not enough, smaller writing.
+    const most = note ? noteSize(quote.textContent) : 1;
+    for (let text = most; text > 0.34; text -= 0.05) {
+      sheet.style.setProperty("--text", text.toFixed(2));
+      for (let size = text === most ? 0.66 : 1; size <= 1.001; size += 0.02) {
+        sheet.style.setProperty("--fit", Math.min(size, 1).toFixed(2));
+        if (fits()) return;
+      }
     }
   };
   return {
     sheet,
     fit,
-    write(gift) {
-      const quote = gift?.quote ?? nextQuote();
-      showing(quote);
-      this.put(quote, !!gift);
+    get gift() {
+      return gift;
     },
-    put({ words, author, title }, stranger = false) {
-      find(".letter .from").textContent = stranger ? "left by a stranger" : "";
-      find(".letter blockquote").textContent = `“${curved(words)}”`;
-      find(".letter .author").textContent = author;
-      find(".letter cite").textContent = curved(title);
+    write(next, heavy, about) {
+      let words = next?.words;
+      if (!words) {
+        const quote = nextQuote(quotesFor(heavy, about));
+        words = { quote, subject: subjectFor(quote.id)?.id ?? null };
+      }
+      if (words.quote) showing(words.quote);
+      this.put(words, next ? "left by a stranger" : "");
+      gift = next;
+      root.toggleAttribute("data-stranger", !!next?.words.note);
+    },
+    put(words, from = "") {
+      gift = null;
+      root.removeAttribute("data-stranger");
+      const { quote, note } = words ?? {};
+      const subject = subjectOf(words?.subject);
+      sheet.toggleAttribute("data-note", !quote);
+      find(".letter .about").textContent = subject ? `for someone who ${subject.name}` : "";
+      find(".letter .from").textContent = from;
+      // Someone's own words stay exactly as they typed them, and are only ever text.
+      find(".letter blockquote").textContent = quote ? `“${curved(quote.words)}”` : (note ?? "");
+      find(".letter .author").textContent = quote?.author ?? "";
+      find(".letter cite").textContent = quote ? curved(quote.title) : "";
       fit();
     },
     open(open) {

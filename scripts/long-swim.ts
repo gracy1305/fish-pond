@@ -16,6 +16,7 @@ const seeds = (process.argv[2] ?? "1,2,3,4,5,6").split(",").map(Number);
 const links = process.argv.includes("links");
 /** What people might have left. */
 const LEFT = ["ogon", "tancho", "tancho", "kohaku", "showa", "ogon", "asagi", "platinum", "shusui", "bekko", "sanke", "hi-utsuri", "kohaku"];
+const KOI = LEFT.map((art) => ({ art, color: "natural" }));
 const verbose = process.argv.includes("-v");
 
 const only = process.argv[3];
@@ -40,12 +41,12 @@ for (const { name, width, height } of screens) {
       const halfW = Math.sqrt(area * aspect) / 2;
       const halfH = halfW / aspect;
       const random = seeded(seed);
-      const school = new School(lineUp(own, LEFT), random);
+      const school = new School(lineUp(own, KOI), random);
       school.setBounds(halfW, halfH);
       const turns = new Turns(school, () => padsIn(halfW, halfH), () => true);
       turns.seed = seed;
       turns.resize(halfW, halfH);
-      turns.welcome(LEFT, true);
+      turns.welcome(KOI, true);
       if (links) {
         const wide = halfW > halfH;
         const text = { x: 0, y: -halfH * (wide ? 0.92 : 0.69), halfWidth: wide ? 3.1 : 3.8, halfHeight: 0.24, seen: true };

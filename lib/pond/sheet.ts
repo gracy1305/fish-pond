@@ -143,7 +143,9 @@ export class Sheet {
     const paper = rect.width > rect.height ? this.papers.wide : this.papers.tall;
     this.own.uPaper.value = paper;
     this.own.uBlur.value = blurFor(paper);
-    if (!gently) this.drawn.set(this.size.x, this.size.y);
+    // Turned from tall to wide there is nothing to grow into.
+    const turned = this.drawn.x > this.drawn.y !== this.size.x > this.size.y;
+    if (!gently || turned) this.drawn.set(this.size.x, this.size.y);
     this.own.uSize.value.copy(this.drawn);
 
     const sharp = Math.min(window.devicePixelRatio || 1, 2);
@@ -156,22 +158,50 @@ export class Sheet {
     const range = document.createRange();
     while (texts.nextNode()) {
       const text = texts.currentNode as Text;
+      if (text.parentElement?.closest("button, textarea")) continue;
       const style = getComputedStyle(text.parentElement as HTMLElement);
       pen.font = `${style.fontStyle} ${style.fontWeight} ${parseFloat(style.fontSize) * sharp}px ${style.fontFamily}`;
       const rise = pen.measureText("H").fontBoundingBoxAscent;
       for (const word of text.data.matchAll(/\S+/g)) {
         range.setStart(text, word.index);
         range.setEnd(text, word.index + word[0].length);
-        const at = range.getBoundingClientRect();
-        pen.fillText(word[0], (at.left - rect.left) * sharp, (at.top - rect.top) * sharp + rise);
+        const lines = range.getClientRects();
+        if (lines.length < 2 || lines[0].top === lines[lines.length - 1].top) {
+          const at = range.getBoundingClientRect();
+          pen.fillText(word[0], (at.left - rect.left) * sharp, (at.top - rect.top) * sharp + rise);
+          continue;
+        }
+        // One long word over several lines.
+        let on = word.index;
+        for (const letter of word[0]) {
+          range.setStart(text, on);
+          range.setEnd(text, (on += letter.length));
+          const at = range.getBoundingClientRect();
+          pen.fillText(letter, (at.left - rect.left) * sharp, (at.top - rect.top) * sharp + rise);
+        }
       }
     }
+    if (/\p{Extended_Pictographic}/u.test(this.place.textContent ?? "")) this.inkOver(pen);
     this.words?.dispose();
     this.words = new CanvasTexture(this.picture);
     this.words.colorSpace = NoColorSpace;
     this.words.minFilter = LinearMipmapLinearFilter;
     this.words.magFilter = LinearFilter;
     this.own.uWords.value = this.words;
+  }
+
+  /** Emoji bring their own colors; on this paper they are drawn in ink like everything else, dark where they are dark. */
+  private inkOver(pen: CanvasRenderingContext2D) {
+    const all = pen.getImageData(0, 0, this.picture.width, this.picture.height);
+    const d = all.data;
+    for (let i = 0; i < d.length; i += 4) {
+      const bright = (0.3 * d[i] + 0.55 * d[i + 1] + 0.15 * d[i + 2]) / 255;
+      const grey = Math.max(d[i], d[i + 1], d[i + 2]) - Math.min(d[i], d[i + 1], d[i + 2]) < 12;
+      if (!d[i + 3] || (grey && bright > 0.97)) continue;
+      d[i + 3] *= 0.28 + 0.72 * (1 - bright);
+      d[i] = d[i + 1] = d[i + 2] = 255;
+    }
+    pen.putImageData(all, 0, 0);
   }
 
   /** Open runs from 0 to 1 each way; ink from 0, none, to 1, dry. */

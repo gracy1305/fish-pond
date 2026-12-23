@@ -1,9 +1,10 @@
+import { NATURAL, type Koi } from "./kinds";
 import { clamp, type Random } from "./random";
 import { inside, Keep, type Clearing } from "./keep";
 import { Swimmer, type Company, type Nature, type Visitor } from "./swim";
 
 /** Two koi that share a picture swim as mirror images. The markings themselves are never changed. */
-export type Look = { mirror?: boolean };
+export type Look = { mirror?: boolean; color?: string };
 
 /** Own: left by this visitor, and here for their whole visit. */
 export type Fish = Nature & Look & { art: string; own?: boolean };
@@ -50,24 +51,28 @@ export const suits = (art: string, others: string[]) => others.filter((o) => o =
  * Who swims today: our Kohaku, then koi people have left, in the places and sizes that suit the
  * pond. Where too few have been left, our own stay. The first letter's koi comes along, too.
  */
-export function lineUp(count: number, left: string[], letter?: string): Fish[] {
+export function lineUp(count: number, left: Koi[], letter?: Koi): Fish[] {
   const fish: Fish[] = FISH.slice(0, count).map((f) => ({ ...f, mirror: false }));
   const waiting = [...left];
   const arts = [fish[0].art];
-  if (letter && letter !== arts[0]) {
-    arts.push(letter);
-    const same = waiting.indexOf(letter);
+  const colors = [NATURAL];
+  if (letter && (letter.art !== arts[0] || letter.color !== NATURAL)) {
+    arts.push(letter.art);
+    colors.push(letter.color);
+    const same = waiting.findIndex((k) => k.art === letter.art && k.color === letter.color);
     if (same >= 0) waiting.splice(same, 1);
   }
   while (waiting.length && arts.length < count) {
-    const art = waiting.shift() as string;
-    if (suits(art, arts)) arts.push(art);
+    const { art, color } = waiting.shift() as Koi;
+    if (!suits(art, arts)) continue;
+    arts.push(art);
+    colors.push(color);
   }
   // Our own fill the rest, starting with whichever kinds are not there yet.
   const spare = [...new Set([...fish.map((f) => f.art), ...FISH.map((f) => f.art)])].filter((art) => !arts.includes(art));
   while (arts.length < count) arts.push(spare.shift() ?? ["sanke", "kohaku", "asagi"].find((art) => suits(art, arts)) ?? "tancho");
   // With nobody's koi, each keeps the place it was made for.
-  if (left.length || letter) fish.forEach((f, i) => (f.art = arts[i]));
+  if (left.length || letter) fish.forEach((f, i) => Object.assign(f, { art: arts[i], color: colors[i] ?? NATURAL }));
   fish.forEach((f, i) => (f.mirror = fish.some((o, n) => n < i && o.art === f.art && !o.mirror)));
   return fish;
 }
@@ -135,9 +140,10 @@ export class School {
   }
 
   /** This place in the pond belongs to another koi now. */
-  change(i: number, art: string, own = false) {
+  change(i: number, art: string, own = false, color = NATURAL) {
     const fish = this.fish[i];
     fish.art = art;
+    fish.color = color;
     fish.own = own;
     fish.mirror = this.fish.some((f, n) => n < i && f.art === art && !f.mirror);
     if (own) fish.length = Math.max(fish.length, 2.9);

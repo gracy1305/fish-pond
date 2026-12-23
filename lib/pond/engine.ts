@@ -23,9 +23,10 @@ import { Turns } from "./turns";
 import { Light } from "./light";
 import { Shoal, SMALL } from "./shoal";
 import { Opening, type Phase } from "./opening";
-import { KINDS } from "./kinds";
 import { Leave } from "./leave";
 import type { Letters } from "./letters";
+import { KINDS, NATURAL, type Koi } from "./kinds";
+import { Own, type Yours } from "./own";
 import { Post } from "./post";
 import { Sheet } from "./sheet";
 import { floorFragment, floorVertex, surfaceFragment, TAP_LIFE } from "./water";
@@ -42,7 +43,7 @@ export type PondOptions = {
   /** Where each picture lives; the preview page swaps in its own. */
   art?: (file: string) => string;
   /** The page's real text, to be drawn as part of the water. */
-  words?: { root: HTMLElement; brief: boolean; letters: Letters; mail: Mail; onPhase: (phase: Phase) => void };
+  words?: { root: HTMLElement; brief: boolean; letters: Letters; mail: Mail; onPhase: (phase: Phase) => void; onYours: (yours: Yours) => void; onOwn: () => void };
 };
 
 export type Pond = {
@@ -62,8 +63,12 @@ export type Pond = {
   /** Where the page has words, links and arrows, as shares of the pond from its top left. Koi and petals keep clear.
    * Without movement they are simply not there, nor is any other koi of the kind being chosen. */
   keepClear(texts: PageText[], choosing?: string | null): void;
+  /** The visitor's own koi, when there is one. */
+  own: Own | null;
+  /** Half the pond's width and height, in its own units. */
+  readonly half: { x: number; y: number };
   /** Without movement: this visitor's koi is simply there. */
-  stay(art: string): void;
+  stay(koi: Koi): void;
   dispose(): void;
 };
 
@@ -86,7 +91,7 @@ export async function createPond(canvas: HTMLCanvasElement, options: PondOptions
   const shortSide = Math.min(canvas.clientWidth, canvas.clientHeight);
   const small = shortSide < 600;
   const mail = options.words?.mail;
-  const fish = lineUp(roomFor(canvas.clientWidth, canvas.clientHeight).count, mail?.swimmers ?? [], mail?.gifts[0]?.koi);
+  const fish = lineUp(roomFor(canvas.clientWidth, canvas.clientHeight).count, mail?.swimmers ?? [], mail?.next(true, null)?.koi);
   const pieces = PIECES;
 
   const loader = new TextureLoader();
@@ -194,13 +199,15 @@ export async function createPond(canvas: HTMLCanvasElement, options: PondOptions
       ...fish[i],
       order: 1 - depth,
     });
+    view.dye(name, fish[i].color ?? NATURAL);
     scene.add(view.shade, view.body);
     return view;
   });
 
   school.onChange = (i) => {
-    const { art: name, mirror } = school.fish[i];
+    const { art: name, mirror, color } = school.fish[i];
     views[i].wear(picture(name), picture(`${name}-shadow`), mirror);
+    views[i].dye(name, color ?? NATURAL);
   };
 
   const square = new PlaneGeometry(1, 1);
@@ -241,13 +248,25 @@ export async function createPond(canvas: HTMLCanvasElement, options: PondOptions
       greeted = true;
       turns.welcome(mail.swimmers, false);
     }
-    if (mail.gifts[0]) turns.call(mail.gifts[0].koi);
+    const gift = mail.next(true, null);
+    if (gift) turns.call(gift.koi);
+    greet();
   }
   const post =
     letters
       ? new Post(school, letterSheet!, letters, pads, mail ?? null, turns, scene, picture, shared, square, envelope)
       : null;
   const leave = post && new Leave(school, letterSheet!, letters!, post, turns, pads, (name) => textures.get(name), scene, strip, shared, square, envelope);
+  const own = post && new Own(school, post, scene, picture, shared, square);
+  if (leave) leave.onSettled = (koi) => own!.has(koi);
+  /** Someone who left a koi has come back: it swims out from under the pads to meet them. */
+  let met = false;
+  function greet() {
+    const koi = mail?.own?.koi;
+    if (met || !own || !koi || !textures.has(koi.art) || !textures.has(`${koi.art}-shadow`) || !warm) return;
+    met = true;
+    own.has(turns.settle(koi, null, 0.8));
+  }
   if (post && options.seed !== undefined) post.seed = leave!.seed = turns.seed = options.seed;
   turns.busy = () => post?.busy ?? [];
   greeted = !!mail?.swimmers.length;
@@ -307,6 +326,7 @@ export async function createPond(canvas: HTMLCanvasElement, options: PondOptions
     leave?.draw();
     light.draw(camera, rings, opening?.rings);
     renderer.render(scene, camera);
+    if (own) options.words!.onYours(own.yours);
   }
 
   function resize() {
@@ -372,6 +392,10 @@ export async function createPond(canvas: HTMLCanvasElement, options: PondOptions
       opening?.update(dt);
       post?.update(dt);
       leave?.update(dt);
+      if (own) {
+        own.free = !leave?.active;
+        own.update(dt, half);
+      }
       turns.update(dt, !leave?.active);
     }
     for (const item of floats) item.update(dt, shared.uTime.value, rings, school.keep, post?.hold);
@@ -399,6 +423,7 @@ export async function createPond(canvas: HTMLCanvasElement, options: PondOptions
     // While the question is on its way, a tap only hurries it.
     if (opening?.arriving) opening.skip();
     else if (leave?.active) return;
+    else if (own?.yours.there && own.swimmer?.over({ ...at, halfWidth: 0, halfHeight: 0 }, 0.2)) options.words!.onOwn();
     else if (post?.coming) post.hurry();
     else if (post?.readable) post.close();
     else school.startle(at.x, at.y);
@@ -465,6 +490,7 @@ export async function createPond(canvas: HTMLCanvasElement, options: PondOptions
   // Ready before they are needed, so nothing stutters when someone answers.
   renderer.compile(scene, camera);
   if (mail) mail.onNews = news;
+  greet();
   if (leave) {
     // Someone is waiting for this one, so it comes before the others.
     leave.onWant = (name) => {
@@ -475,6 +501,8 @@ export async function createPond(canvas: HTMLCanvasElement, options: PondOptions
         if (idle) void rest();
       }
     };
+    const mine = mail?.own?.koi.art;
+    if (mine) leave.onWant(mine);
     void rest();
   }
   opening?.begin();
@@ -510,14 +538,16 @@ export async function createPond(canvas: HTMLCanvasElement, options: PondOptions
       keepClear();
       if (options.still) draw();
     },
-    stay(name) {
-      if (!textures.has(name)) return;
-      turns.still(name);
+    stay(koi) {
+      if (!textures.has(koi.art)) return;
+      turns.still(koi);
       draw();
     },
     tap,
     opening,
     leave,
+    own,
+    half,
     advance(seconds, andDraw = true) {
       const steps = Math.round(seconds / STEP);
       for (let i = 0; i < steps; i++) tick(STEP);
@@ -536,6 +566,7 @@ export async function createPond(canvas: HTMLCanvasElement, options: PondOptions
       words?.dispose();
       post?.dispose();
       leave?.dispose();
+      own?.dispose();
       floats.forEach((f) => f.dispose());
       [strip, smallStrip, sheet, square, envelope, water, surface].forEach((x) => x.dispose());
       textures.forEach((t) => t.dispose());

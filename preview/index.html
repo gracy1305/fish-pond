@@ -22,6 +22,7 @@ SITE_CSS
     </div>
     <button type="button" class="again" data-line="again">How’s <em>today?</em></button>
       <article class="letter" aria-live="polite">
+        <p class="about"></p>
         <blockquote></blockquote>
         <p class="author"></p>
         <p class="title"><cite></cite></p>
@@ -39,15 +40,7 @@ SITE_CSS
         <a class="help" href="https://findahelpline.com" target="_blank" rel="noopener noreferrer">if it’s more than a bad day</a>
       </div>
       <button type="button" class="put-away">put the letter away</button>
-      <div class="leaving" role="group" aria-label="Leave a koi for someone">
-        <img class="koi-picture" alt="">
-        <button type="button" class="turn before"><svg viewBox="0 0 24 48" aria-hidden="true"><path d="M18 6 7 24l11 18" /></svg></button>
-        <p class="koi-name" id="koi-name" aria-live="polite"></p>
-        <button type="button" class="turn after"><svg viewBox="0 0 24 48" aria-hidden="true"><path d="m6 6 11 18L6 42" /></svg></button>
-        <button type="button" class="this-one" aria-describedby="koi-name">this one</button>
-        <button type="button" class="send-one">send this one</button>
-        <button type="button" class="never-mind">never mind</button>
-      </div>
+      <div class="leaving" role="group" aria-label="Leave a koi for someone"></div>
       <p class="found" role="status" tabindex="-1"></p>
   </div>
   <button type="button" class="test-switch">Day</button>

@@ -1,4 +1,4 @@
-import { KINDS } from "./kinds";
+import { KINDS, NATURAL, type Koi } from "./kinds";
 import { clamp, seeded, smooth } from "./random";
 import { suits, type School } from "./school";
 import type { Swimmer } from "./swim";
@@ -6,7 +6,7 @@ import { easiest, type Goal, type Point, type Way } from "./way";
 
 /** On its way to a lily pad; going deep where it is; out of sight; coming out from under a pad; or rising where it is. */
 type Step = "going" | "deep" | "under" | "out" | "rising";
-type Turn = { i: number; art: string; own: boolean; step: Step; clock: number; wait: number; way: Way | null; from: Point | null; stays: boolean };
+type Turn = { i: number; art: string; color: string; own: boolean; step: Step; clock: number; wait: number; way: Way | null; from: Point | null; stays: boolean };
 type Pad = Point & { size: number };
 
 /** How long one koi stays before the next takes its place, in seconds. */
@@ -22,7 +22,7 @@ export class Turns {
   private half: Point = { x: 1, y: 1 };
   private random = seeded(Math.floor(Math.random() * 1e9));
   /** Kinds waiting their turn: those people have left first, and then ours. */
-  private line: string[] = [];
+  private line: Koi[] = [];
   /** Koi busy with something else. */
   busy: () => (Swimmer | null | undefined)[] = () => [];
 
@@ -37,9 +37,9 @@ export class Turns {
   }
 
   /** Fresh news of who has been left. If the pond has none of them yet, they start coming sooner. */
-  welcome(kinds: string[], already: boolean) {
-    this.line = [...kinds, ...KINDS.map((k) => k.art).filter((art) => !kinds.includes(art))];
-    if (!already && kinds.length) this.next = Math.min(this.next, 6);
+  welcome(koi: Koi[], already: boolean) {
+    this.line = [...koi, ...KINDS.filter((k) => !koi.some((o) => o.art === k.art)).map((k) => ({ art: k.art, color: NATURAL }))];
+    if (!already && koi.length) this.next = Math.min(this.next, 6);
   }
 
   private turning(i: number) {
@@ -53,7 +53,7 @@ export class Turns {
   }
 
   private begin(i: number, art: string, how: Partial<Turn>) {
-    this.turns.push({ i, art, own: false, step: "going", clock: 0, wait: 2.5, way: null, from: null, stays: false, ...how });
+    this.turns.push({ i, art, color: NATURAL, own: false, step: "going", clock: 0, wait: 2.5, way: null, from: null, stays: false, ...how });
   }
 
   /** The place whose change fits this kind: a second one may come, but never a second Ogon. */
@@ -67,18 +67,18 @@ export class Turns {
   }
 
   /** Have a koi of this kind here, big enough to bring a letter. */
-  call(art: string) {
+  call({ art, color }: Koi) {
     const { fish } = this.school;
-    if (fish.some((f, i) => f.art === art && this.school.carries(i)) || !this.ready(art)) return;
-    if (this.turns.some((t) => t.art === art && this.school.carries(t.i))) return;
+    if (fish.some((f, i) => f.art === art && (f.color ?? NATURAL) === color && this.school.carries(i)) || !this.ready(art)) return;
+    if (this.turns.some((t) => t.art === art && t.color === color && this.school.carries(t.i))) return;
     const i = this.placeFor(art, this.free().filter((n) => this.school.carries(n)));
-    if (i !== undefined) this.begin(i, art, { way: this.toPad(this.school.koi[i]) });
+    if (i !== undefined) this.begin(i, art, { color, way: this.toPad(this.school.koi[i]) });
   }
 
   /** The same, needed now: one goes deep where it is and rises as the other. */
-  now(art: string, not: Swimmer[] = []): Swimmer | null {
+  now({ art, color }: Koi, not: Swimmer[] = []): Swimmer | null {
     const { fish, koi } = this.school;
-    const here = koi.findIndex((k, i) => fish[i].art === art && this.school.carries(i) && !not.includes(k) && !this.turning(i));
+    const here = koi.findIndex((k, i) => fish[i].art === art && (fish[i].color ?? NATURAL) === color && !fish[i].own && this.school.carries(i) && !not.includes(k) && !this.turning(i));
     if (here >= 0) return koi[here];
     if (!this.ready(art)) return null;
     // One that was about to change can become this one at once.
@@ -87,32 +87,34 @@ export class Turns {
     const i = coming?.i ?? this.placeFor(art, this.free().filter((n) => this.school.carries(n) && !not.includes(koi[n])));
     if (i === undefined) return null;
     koi[i].follow(null);
-    this.begin(i, art, { step: "deep", stays: true, wait: 0 });
+    this.begin(i, art, { color, step: "deep", stays: true, wait: 0 });
     return koi[i];
   }
 
   /** A visitor's own koi comes back out from under the pad where it went, and stays. */
-  settle(art: string, from: Point | null) {
+  settle({ art, color }: Koi, from: Point | null, wait = 3.6) {
     const { fish } = this.school;
     const busy = this.busy();
     const places = fish.map((_, i) => i).filter((i) => i > 0 && !busy.includes(this.school.koi[i]));
     const others = places.filter((i) => !fish[i].own);
     const pick = others.length ? others : places;
+    // Only the newest is theirs; the one before it is one of the pond's now.
+    for (const f of fish) f.own = false;
     const same = pick.filter((i) => fish[i].art === art);
     const i = same[0] ?? this.placeFor(art, pick) ?? pick[0];
     if (i === undefined) return null;
     this.turns = this.turns.filter((t) => t.i !== i);
     this.school.koi[i].follow(null);
-    this.begin(i, art, { own: true, step: "deep", from, wait: 3.6 });
+    this.begin(i, art, { color, own: true, step: "deep", from, wait });
     return this.school.koi[i];
   }
 
   /** Without movement: simply be there. */
-  still(art: string) {
+  still({ art, color }: Koi) {
     const { fish } = this.school;
     const places = fish.map((_, i) => i).filter((i) => i > 0 && !fish[i].own);
     const i = places.find((n) => fish[n].art === art) ?? this.placeFor(art, places) ?? places[0] ?? 1;
-    this.school.change(i, art, true);
+    this.school.change(i, art, true, color);
   }
 
   private toPad(koi: Swimmer): Way | null {
@@ -135,16 +137,17 @@ export class Turns {
     if (calm) this.next -= dt;
     if (this.next <= 0 && !this.turns.length) {
       const free = this.free();
-      const at = this.line.findIndex((art) => this.ready(art) && !this.school.fish.some((f) => f.art === art));
-      const any = at >= 0 ? at : this.line.findIndex((art) => this.ready(art) && this.placeFor(art, free) !== undefined);
+      const at = this.line.findIndex(({ art }) => this.ready(art) && !this.school.fish.some((f) => f.art === art));
+      const any = at >= 0 ? at : this.line.findIndex(({ art }) => this.ready(art) && this.placeFor(art, free) !== undefined);
       this.next = any >= 0 ? EVERY * (0.85 + 0.3 * this.random()) : 5;
       if (any >= 0) {
-        const [art] = this.line.splice(any, 1);
+        const [next] = this.line.splice(any, 1);
+        const { art, color } = next;
         // Back to the end of the line, to come round again.
-        this.line.push(art);
+        this.line.push(next);
         const fits = free.filter((i) => this.placeFor(art, [i]) !== undefined);
         const i = fits[Math.floor(this.random() * fits.length)];
-        if (i !== undefined) this.begin(i, art, { way: this.toPad(this.school.koi[i]) });
+        if (i !== undefined) this.begin(i, art, { color, way: this.toPad(this.school.koi[i]) });
       }
     }
     for (const turn of [...this.turns]) this.step(turn, dt);
@@ -170,7 +173,7 @@ export class Turns {
       koi.sunk = Math.min(koi.sunk + dt / 0.7, 1);
       if (Math.max(koi.sunk, koi.dive) < 1) return;
       koi.sunk = 1;
-      this.school.change(turn.i, turn.art, turn.own);
+      this.school.change(turn.i, turn.art, turn.own, turn.color);
       enter(turn.stays ? "rising" : "under");
     } else if (turn.step === "under") {
       if (turn.clock < turn.wait) return;

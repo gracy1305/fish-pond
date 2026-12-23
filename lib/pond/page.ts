@@ -1,9 +1,11 @@
 import type { Mode, PageText, Pond } from "./engine";
-import { PATIENCE, RETURN, type Phase } from "./opening";
+import { PATIENCE, type Phase } from "./opening";
 import { lettersOn, seenQuotes } from "./letters";
 import { Mail } from "./mail";
 import { leavingOn } from "./leaving";
-import { LINKS_AFTER } from "./post";
+import { LINKS_AFTER, RETURN, type Manner } from "./post";
+import { make } from "./page-parts";
+import type { Yours } from "./own";
 import type { Choice, Line } from "./words";
 
 /** Remembers only that someone has been here, so the opening can be shorter. Never an answer. */
@@ -36,13 +38,17 @@ const beenHere = () => {
   }
 };
 
+/** What is on the page at each step of leaving a koi. */
+const AT: Record<string, string[]> = Object.fromEntries(
+  ["koi", "color", "subject", "letter", "quote", "care"].map((step) => [step, step === "subject" ? [".for-whom", ".whom button", ".never-mind"] : [`.leaving [data-at~="${step}"]`]]),
+);
+
 /** Which words, links and arrows there are just now, and whether they can be seen yet. */
 function textsOn(root: HTMLElement, still: boolean): PageText[] {
   const { phase, leave, links } = root.dataset;
   let names: string[] = [];
   let seen = true;
-  if (leave === "koi") names = [".koi-name", ".this-one", ".before", ".after", ".row", ".never-mind"];
-  else if (leave === "letter") names = [".send-one", ".before", ".after", ".never-mind"];
+  if (leave && leave !== "sending" && leave !== "said" && leave !== "full") names = AT[leave];
   else if (leave) names = [".found"];
   else if (phase === "resting") names = [".again"];
   else if (phase === "gone") {
@@ -53,15 +59,16 @@ function textsOn(root: HTMLElement, still: boolean): PageText[] {
     seen = phase === "asking";
   }
   // Without movement, the letter and the koi being chosen are part of the page.
-  if (still && (leave === "koi" || leave === "letter")) names.push(".koi-picture");
-  if (still && (leave === "letter" || root.dataset.letter === "open")) names.push(".letter");
+  if (still && names === AT[leave ?? ""]) names = [...names, ".koi-picture"];
+  if (still && (["letter", "quote", "care"].includes(leave ?? "") || root.dataset.letter === "open")) names = [...names, ".letter"];
+  if (root.hasAttribute("data-mine") && !leave) names = [...names, ".find-mine"];
   // Links keep their water before they show, so nobody has to leave it in a hurry.
   if (names[0] === ".links > *" && !seen) root.dataset.links = "";
   const page = root.getBoundingClientRect();
   const range = document.createRange();
   const texts = [...root.querySelectorAll(names.join())].map((e) => {
     range.selectNodeContents(e);
-    const r = (e.matches(".koi-picture, .letter, .row") ? e : (e.querySelector("svg") ?? range)).getBoundingClientRect();
+    const r = (e.matches(".koi-picture, .letter, .row, .whom button") ? e : (e.querySelector("svg") ?? range)).getBoundingClientRect();
     return { left: r.left, right: r.right, top: r.top, bottom: r.bottom, width: r.width };
   });
   if (names[0] === ".links > *" && !seen) delete root.dataset.links;
@@ -108,6 +115,7 @@ export async function openPage(root: HTMLElement, options: PageOptions = {}) {
     showMode();
   }, 60_000);
 
+  const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   const phase = () => root.dataset.phase as Phase;
   const show = (next: Phase) => {
     root.dataset.phase = next;
@@ -133,6 +141,9 @@ export async function openPage(root: HTMLElement, options: PageOptions = {}) {
   const buds = [...root.querySelectorAll<HTMLButtonElement>(".buds button")];
   const find = (name: string) => root.querySelector(name) as HTMLElement;
 
+  /** The subject chosen from the paper, if one was. */
+  let about: string | null = null;
+
   // Without moving water the same words simply fade in and out, and a timer does the waiting.
   let patience = 0;
   let unfold = 0;
@@ -154,6 +165,7 @@ export async function openPage(root: HTMLElement, options: PageOptions = {}) {
     },
     choose(choice: Choice) {
       clearTimeout(patience);
+      about = null;
       show("gone");
       letters.mood(choice);
       letters.links(false);
@@ -165,11 +177,11 @@ export async function openPage(root: HTMLElement, options: PageOptions = {}) {
       clearTimeout(patience);
       clearTimeout(unfold);
       unfold = later(delay, () => {
-        const gift = mail.gifts[0] ?? null;
-        letters.write(gift);
-        if (gift) mail.open(gift);
+        const choice = root.dataset.mood as Manner;
+        const gift = mail.next(choice === "heavy", about);
+        letters.write(gift, choice === "heavy", about);
+        if (gift) mail.open(gift, about);
         letters.open(true);
-        const choice = root.dataset.mood as Choice;
         if (root.dataset.links === undefined) quietLinks = later(LINKS_AFTER[choice], () => letters.links(true));
       });
     },
@@ -179,7 +191,14 @@ export async function openPage(root: HTMLElement, options: PageOptions = {}) {
     },
     rest() {
       clearTimeout(patience);
-      patience = later(RETURN, () => show("resting"));
+      patience = later(root.dataset.mood === "asked" && !about ? RETURN / 6 : RETURN, () => show("resting"));
+    },
+    /** Their own letter, or whatever else was asked for before saying how today is. */
+    dismiss() {
+      clearTimeout(patience);
+      show("gone");
+      if (!root.dataset.mood) letters.mood("asked");
+      plain.rest();
     },
     again() {
       clearTimeout(patience);
@@ -200,6 +219,7 @@ export async function openPage(root: HTMLElement, options: PageOptions = {}) {
     mail,
     water: () => (water() ? (pond?.leave ?? null) : null),
     stay: (koi) => pond?.stay(koi),
+    onLeft: () => mine(),
     art,
     later,
     begin() {
@@ -218,6 +238,56 @@ export async function openPage(root: HTMLElement, options: PageOptions = {}) {
     byKeys: () => byKeys,
     signal,
   });
+
+  // This visitor's own koi: "yours", now and then, and a quiet way to find it.
+  const yours = make("button", "yours", { "aria-label": "Your koi. Open your letter", hidden: true }, make("span", "", { "aria-hidden": "true" }, "yours"));
+  const findMine = make("button", "find-mine", {}, "find my koi");
+  find(".words").append(yours, findMine);
+  signal.addEventListener("abort", () => [yours, findMine].forEach((e) => e.remove()));
+  const mine = () => {
+    root.toggleAttribute("data-mine", !!mail.own);
+    findMine.textContent = pond && !still ? "find my koi" : "my letter";
+  };
+  /** How many strangers have opened it. Nobody hears about none. */
+  const foundBy = () => {
+    const n = mail.own?.found ?? 0;
+    return n ? `${n} ${n === 1 ? "person" : "people"} found your letter` : "";
+  };
+  let told = false;
+  const onYours = ({ x, y, there, said }: Yours) => {
+    const quiet = !there || phase() === "asking";
+    if (yours.hidden !== quiet) yours.hidden = quiet;
+    if (!there) return;
+    // The first time it is seen, it says so if someone has found the letter.
+    if (said && !yours.dataset.said) {
+      const by = told ? "" : foundBy();
+      told ||= !!by;
+      yours.firstElementChild!.textContent = by || "yours";
+    }
+    if (said) yours.dataset.said = "";
+    else delete yours.dataset.said;
+    yours.style.transform = `translate(${(x * canvas.clientWidth).toFixed(1)}px, ${(y * canvas.clientHeight).toFixed(1)}px) translate(-50%, -80%)`;
+  };
+  const openMine = () => {
+    const own = mail.own;
+    if (!own || leaving.on || reading()) return;
+    const moving = water();
+    if (moving) {
+      if (phase() !== "gone") moving.dismiss();
+      pond?.own?.open(own.words, foundBy());
+      return;
+    }
+    if (phase() !== "gone") plain.dismiss();
+    clearTimeout(patience);
+    letters.put(own.words, foundBy());
+    letters.open(true);
+  };
+  yours.addEventListener("click", openMine, { signal });
+  findMine.addEventListener("click", () => {
+    if (!water()) return openMine();
+    pond?.own?.find(pond.half);
+  }, { signal });
+
   const skip = () => (water() ? water()?.skip() : plain.skip());
 
   for (const button of choices) {
@@ -270,16 +340,32 @@ export async function openPage(root: HTMLElement, options: PageOptions = {}) {
     if (phase() === "arriving" && ["Enter", " ", "Escape"].includes(e.key) && !(e.target instanceof HTMLButtonElement)) skip();
   }, { signal });
 
-  const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  // A phone's keyboard covers the lower half of the page, so the sheet moves up into what is left.
+  const view = window.visualViewport;
+  const keyboard = () => {
+    const field = document.activeElement;
+    const up = !!view && field instanceof HTMLTextAreaElement && root.contains(field) && view.height * view.scale < window.innerHeight * 0.78;
+    root.toggleAttribute("data-keys", up);
+    if (view) {
+      root.style.setProperty("--see", `${view.height}px`);
+      root.style.setProperty("--see-top", `${view.offsetTop}px`);
+    }
+    leaving.moved();
+  };
+  view?.addEventListener("resize", keyboard, { signal });
+  view?.addEventListener("scroll", keyboard, { signal });
+  root.addEventListener("focusout", () => later(0.05, keyboard), { signal });
+
   const clear = () => pond?.keepClear(textsOn(root, !water()), leaving.kind);
   const watch = new MutationObserver(() => {
     clear();
     // Looking may have changed what is being watched, but only for that moment.
     watch.takeRecords();
   });
-  watch.observe(root, { attributes: true, attributeFilter: ["data-phase", "data-links", "data-leave", "data-mood", "data-letter"] });
+  watch.observe(root, { attributes: true, attributeFilter: ["data-phase", "data-links", "data-leave", "data-mood", "data-letter", "data-mine"] });
   // Names of koi are longer and shorter.
   watch.observe(root.querySelector(".koi-name") as HTMLElement, { childList: true });
+  watch.observe(root.querySelector(".privacy") as HTMLElement, { childList: true });
   root.querySelector(".koi-picture")?.addEventListener("load", clear, { signal });
 
   const close = () => {
@@ -316,7 +402,7 @@ export async function openPage(root: HTMLElement, options: PageOptions = {}) {
       still,
       seed: options.seed,
       art: options.art,
-      words: { root, brief, letters, mail, onPhase: show },
+      words: { root, brief, letters, mail, onPhase: show, onYours, onOwn: openMine },
     });
     pond = made;
     if (closed) {
@@ -328,10 +414,15 @@ export async function openPage(root: HTMLElement, options: PageOptions = {}) {
     if (!still) root.dataset.words = "water";
     if (!options.manual) pond.start();
     canvas.dataset.ready = "";
+    mine();
   } catch (error) {
     if (closed) return { close, pond: null };
     console.warn("The pond could not start, showing still water.", error);
   }
-  if (!water()) plain.ask(0.6);
+  if (!water()) {
+    mine();
+    plain.ask(0.6);
+    if (pond && mail.own) pond.stay(mail.own.koi);
+  }
   return { close, pond };
 }

@@ -2,7 +2,8 @@ import type { BufferGeometry, IUniform, PlaneGeometry, Scene, Texture } from "th
 import { KoiView } from "./koi";
 import type { Letters } from "./letters";
 import { Lotus, type Post } from "./post";
-import type { Quote } from "./quotes";
+import { NATURAL } from "./kinds";
+import type { Words } from "./mail";
 import { clamp, seeded, smooth } from "./random";
 import type { School } from "./school";
 import type { Turns } from "./turns";
@@ -12,8 +13,9 @@ import { ahead, bring, easiest, lengthOf, Track, Way, type Goal, type Point } fr
 
 /** Free: waiting out of sight. In: arriving or keeping its place. Past: swimming on, out of view. Off: slipping away into deep water. */
 type State = "free" | "in" | "past" | "off";
-type Guest = { koi: Swimmer; view: KoiView; art: string; state: State; age: number; way: Way | null; at: Point };
-type Stage = "none" | "koi" | "letter" | "sending" | "said";
+type Guest = { koi: Swimmer; view: KoiView; art: string; color: string; state: State; age: number; way: Way | null; at: Point };
+/** Koi: choosing it, and its color. Aside: it waits beside the list of who it is for. */
+type Stage = "none" | "koi" | "aside" | "letter" | "sending" | "said";
 /** The whole way as one track, how far along it is, and from where it leaves the circle. */
 type Trip = { track: Track; gone: number; away: number; side: 1 | -1; radius: number };
 
@@ -28,8 +30,8 @@ const GONE_BY = 8.3;
 const PASSING = 4.8;
 
 /**
- * Leaving a koi for someone. Koi take turns in the middle; the chosen one waits beside a blank
- * sheet; the letter is folded, sealed, and carried off in a bud.
+ * Leaving a koi for someone. Koi take turns in the middle; the chosen one takes on a color, then waits
+ * beside a blank sheet; the letter is folded, sealed, and carried off in a bud.
  */
 export class Leave {
   private stage: Stage = "none";
@@ -40,12 +42,18 @@ export class Leave {
   private back = false;
   private wait = 0;
   private want = "";
-  private quote: Quote | null = null;
+  private color = NATURAL;
+  /** Other words, once the ones on the sheet have soaked away; null for a blank sheet. */
+  private words: Words | null | undefined = undefined;
+  /** Someone is writing, so the sheet lies still under their hand. */
+  private still = false;
   private ink = 0;
   private guests: Guest[];
   private now: Guest | null = null;
   /** This visitor's koi, one of the pond's own from now on. */
   private settled: Swimmer | null = null;
+  /** Told when this visitor's koi has its place among the others. */
+  onSettled: (koi: Swimmer | null) => void = () => {};
   private lotus: Lotus;
   private letter: Sprite;
   private seal: Sprite;
@@ -86,7 +94,7 @@ export class Leave {
       const view = new KoiView(koi, strip, picture("kohaku"), picture("kohaku-shadow"), shared, { order: 5 + i });
       scene.add(view.shade, view.body);
       view.hide();
-      return { koi, view, art: "kohaku", state: "free" as State, age: 0, way: null, at: { x: 0, y: 0 } };
+      return { koi, view, art: "kohaku", color: NATURAL, state: "free" as State, age: 0, way: null, at: { x: 0, y: 0 } };
     });
   }
 
@@ -105,7 +113,7 @@ export class Leave {
   /** Large in the middle, and smaller once there is a letter beside it. */
   private get length() {
     if (this.stage === "koi") return this.wide ? 5.6 : Math.min(4.8, this.half.x * 1.14);
-    if (this.stage === "letter") return this.wide ? 4.1 : 3.4;
+    if (this.stage === "letter" || this.stage === "aside") return this.wide ? 4.1 : 3.4;
     return this.wide ? 3.4 : 3.1;
   }
 
@@ -124,8 +132,9 @@ export class Leave {
     this.clock = 0;
     this.dim = 1;
     this.back = false;
-    this.quote = null;
+    this.words = undefined;
     this.trip = null;
+    this.color = NATURAL;
     this.want = art;
     this.post.hold = { x: 0, y: -0.09 * this.half.y, halfWidth: Math.min(4.2, this.half.x - 0.4), halfHeight: this.wide ? 2.8 : 3 };
   }
@@ -134,6 +143,7 @@ export class Leave {
   show(art: string) {
     if (this.stage !== "koi") return;
     this.want = art;
+    this.color = NATURAL;
     if (!this.art(art)) this.onWant(art);
     const { now } = this;
     if (!now || now.art === art) return;
@@ -152,24 +162,54 @@ export class Leave {
     if (this.stage === "koi") this.onCentre(here);
   }
 
-  /** This one, then: the blank sheet comes up beside it. */
-  choose(quote: Quote) {
+  /** Its markings take on this color, over a moment. */
+  dye(color: string) {
+    this.color = color;
+    if (this.stage !== "koi" || !this.now) return;
+    this.want = this.now.art;
+    this.now.color = color;
+    this.now.view.dye(this.now.art, color, true);
+  }
+
+  /** This one, then: it swims aside, and there is room for who it is for. */
+  aside() {
     if (this.stage !== "koi") return;
     if (this.now) this.want = this.now.art;
-    this.stage = "letter";
-    this.clock = 0;
-    this.ink = 0;
-    this.quote = null;
-    this.page.put(quote);
-    this.sheet.layout(this.half.x, this.half.y);
+    this.stage = "aside";
     if (this.now) this.settle(this.now);
     const { x, y } = this.half;
     this.post.hold = { x: 0, y: this.wide ? -0.5 : 0, halfWidth: Math.min(x - 0.5, this.wide ? 6.6 : 4), halfHeight: this.wide ? 3 : y * 0.62 };
   }
 
-  /** Other words on the same sheet. */
-  turn(quote: Quote) {
-    if (this.stage === "letter") this.quote = quote;
+  /** The sheet comes up beside it: blank but for who it is for, to write on. */
+  open(blank: Words) {
+    if (this.stage !== "aside") return;
+    this.stage = "letter";
+    this.clock = 0;
+    this.ink = 0;
+    this.words = undefined;
+    this.still = true;
+    this.page.put(blank);
+    this.sheet.layout(this.half.x, this.half.y);
+  }
+
+  /** Other words on the same sheet, or none. */
+  turn(words: Words | null) {
+    if (this.stage !== "letter") return;
+    this.words = words;
+    this.still = !words || words.note !== undefined;
+  }
+
+  /** The page's words are on the sheet now: draw them as they were written, already dry. */
+  written(gently: boolean) {
+    this.words = undefined;
+    this.sheet.layout(this.half.x, this.half.y, gently);
+    this.ink = 1;
+  }
+
+  /** The page has moved the sheet, for a keyboard perhaps. */
+  move() {
+    if (this.stage === "letter") this.sheet.layout(this.half.x, this.half.y, true);
   }
 
   send() {
@@ -182,7 +222,7 @@ export class Leave {
 
   /** Never mind: everything drifts off, and the pond is as it was. Once a letter is sent, it is sent. */
   cancel() {
-    if (this.stage !== "koi" && this.stage !== "letter") return;
+    if (this.stage !== "koi" && this.stage !== "aside" && this.stage !== "letter") return;
     this.back = true;
     if (this.now) this.off(this.now);
     this.now = null;
@@ -205,7 +245,9 @@ export class Leave {
 
   private wear(guest: Guest, art: string) {
     guest.art = art;
+    guest.color = this.color;
     guest.view.wear(this.art(art) as Texture, this.art(`${art}-shadow`) as Texture);
+    guest.view.dye(art, this.color);
   }
 
   private bringIn(guest: Guest) {
@@ -216,8 +258,9 @@ export class Leave {
     koi.setBounds(half.x + 12, half.y + 12);
     // It glides in from the side, whole and already swimming.
     const out = half.x + koi.length * 0.8;
-    if (this.stage === "letter" && this.wide) koi.place(-out, 0.06 * half.y - 2.4, 0.5);
-    else koi.place(out, (this.stage === "letter" ? 0.765 : 0.06) * half.y + (this.random() - 0.5) * 1.1, Math.PI + (this.random() - 0.5) * 0.12);
+    const beside = this.stage !== "koi";
+    if (beside && this.wide) koi.place(-out, 0.06 * half.y - 2.4, 0.5);
+    else koi.place(out, (beside ? 0.765 : 0.06) * half.y + (this.random() - 0.5) * 1.1, Math.PI + (this.random() - 0.5) * 0.12);
     koi.speed = PASSING * 0.9;
     koi.effort = 0.8;
     koi.sunk = 0;
@@ -392,6 +435,7 @@ export class Leave {
     if (guest.state !== "free" && !(this.trip && guest === this.now)) koi.update(dt, { koi: [], visitor: null });
   }
 
+  private calm = 0;
   private get sway() {
     return { x: 0.05 * Math.sin(this.time * 0.41), y: 0.06 * Math.sin(this.time * 0.33 + 1), turn: 0.011 * Math.sin(this.time * 0.29) };
   }
@@ -399,19 +443,21 @@ export class Leave {
   /** The sheet beside the koi, and its words, which soak away before others come. */
   private write(dt: number) {
     const { sheet, sway, clock: t } = this;
-    if (this.quote) {
+    if (this.words !== undefined) {
       this.ink -= dt / 0.45;
       if (this.ink <= 0) {
         this.ink = 0;
-        this.page.put(this.quote);
+        this.page.put(this.words);
         sheet.layout(this.half.x, this.half.y, true);
-        this.quote = null;
+        this.words = undefined;
       }
-    } else if (t > 1.5) this.ink = Math.min(this.ink + dt / 1.5, 1);
+    } else if (t > 1.1) this.ink = Math.min(this.ink + dt / 1.5, 1);
     sheet.ease(dt);
+    this.calm += ((this.still ? 0 : 1) - this.calm) * (1 - Math.exp(-dt / 0.8));
+    const c = this.calm;
     const up = smooth(t, 0.7, 2);
     const { x, y } = sheet.middle;
-    sheet.set(x + sway.x, y + sway.y - 0.8 * (1 - up), 0.88 + 0.12 * up, sway.turn, 1, 1, this.ink, smooth(t, 0.7, 1.25) * this.dim);
+    sheet.set(x + sway.x * c, y + sway.y * c - 0.8 * (1 - up), 0.88 + 0.12 * up, sway.turn * c, 1, 1, this.ink, smooth(t, 0.7, 1.25) * this.dim);
   }
 
   /** Folded, sealed with a petal, into the lotus, and away: all in about nine seconds. */
@@ -420,6 +466,11 @@ export class Leave {
     const { x, y } = sheet.middle;
     const size = ((wide ? sheet.size.x : sheet.size.y) / 3) * 0.62;
     const swap = smooth(t, 1.15, 1.45);
+    this.calm = Math.min(this.calm + dt / 1.2, 1);
+    const c = this.calm;
+    sway.x *= c;
+    sway.y *= c;
+    sway.turn *= c;
     sheet.set(x + sway.x, y + sway.y, 1 - 0.38 * smooth(t, 0.2, 1.35), sway.turn, 1 - smooth(t, 0, 0.9), 1 - smooth(t, 0.4, 1.25), 1, 1 - swap);
 
     // An open lotus comes up in the middle and waits, then closes around the letter.
@@ -470,7 +521,8 @@ export class Leave {
       lotus.leave();
       lotus.quick = 1;
       // In a moment it comes out again, and stays for the rest of the visit.
-      this.settled = this.turns.settle(guest.art, { x: koi.x, y: koi.y });
+      this.settled = this.turns.settle({ art: guest.art, color: guest.color }, { x: koi.x, y: koi.y });
+      this.onSettled(this.settled);
       this.now = null;
       this.trip = null;
       this.stage = "said";

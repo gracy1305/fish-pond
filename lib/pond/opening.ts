@@ -12,8 +12,6 @@ export type Phase = "arriving" | "asking" | "gone" | "resting";
 
 /** How long the question waits for an answer, in seconds. */
 export const PATIENCE = 20;
-/** How long the small question stays away once there is no letter to read, in seconds. */
-export const RETURN = 60;
 /** The ripple from an answer runs a little faster than others. */
 const PACE = 2;
 
@@ -180,6 +178,18 @@ export class Opening {
     this.enter("gone");
   }
 
+  /** Nobody has said how today is, but they have chosen something else: the question makes way. */
+  dismiss(about: string | null = null) {
+    if (this.phase === "gone") return;
+    const { words } = this;
+    if (this.school.kohaku.guided) this.school.kohaku.follow(null);
+    if (this.phase === "resting") words.sink("again", (l) => Math.abs(l.x) * 0.1);
+    else for (const line of ["question", ...CHOICES] as Line[]) words.sink(line, (l) => 0.2 + 0.2 * Math.sin(l.x * 2.1 + l.y));
+    this.post.begin("asked", about);
+    this.go(1.2);
+    this.enter("gone");
+  }
+
   private go(hold: number) {
     this.look(null);
     this.stage = "leaving";
@@ -189,7 +199,7 @@ export class Opening {
 
   /** The small question at the bottom was tapped: ask again, once the koi have made room. */
   again() {
-    if (this.phase !== "resting") return;
+    if (this.phase !== "resting" && !(this.phase === "gone" && !this.post.active)) return;
     this.look(null);
     this.words.sink("again", (l) => Math.abs(l.x) * 0.15);
     this.post.end();
@@ -234,7 +244,7 @@ export class Opening {
         this.school.invite();
       }
       if (this.phase === "gone" && !this.keepClear) this.school.clearing = this.post.clearing;
-      if (this.phase === "gone" ? this.post.idle > RETURN : this.clock > 3) {
+      if (this.phase === "gone" ? this.post.idle > this.post.patience : this.clock > 3) {
         this.stage = "done";
         words.of("again").forEach((l, i) => words.raise(l, i * 0.05));
         if (this.phase === "gone") this.enter("resting");

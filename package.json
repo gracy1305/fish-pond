@@ -9,6 +9,7 @@
     "typecheck": "tsc --noEmit",
     "preview": "node scripts/make-preview.mjs",
     "test:swim": "node scripts/test-swim.mjs",
+    "test:care": "node scripts/test-care.mjs",
     "test:pond": "node scripts/test-pond.mjs"
   },
   "dependencies": {

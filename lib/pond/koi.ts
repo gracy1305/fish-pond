@@ -14,6 +14,7 @@ import {
   type Texture,
 } from "three";
 import { clamp } from "./random";
+import { paintChunk, paintFor } from "./paint";
 import type { Look } from "./school";
 import { COLUMNS, columnPlace, type Swimmer } from "./swim";
 import { waterChunk } from "./water";
@@ -114,6 +115,9 @@ export class KoiView {
       uShown: { value: 1 },
       uFlow: { value: options.tint ? 1 : 0 },
       uTint: { value: options.tint ?? new Vector4(1, 1, 1, 0) },
+      uPaint: { value: new Vector4(0, 0, 0, 0) },
+      uMarks: { value: 0 },
+      uMouth: { value: 0 },
     };
     const make = (blend: typeof overlay | typeof shading, extra: Record<string, IUniform>, vertexShader: string, fragmentShader: string) =>
       new ShaderMaterial({
@@ -137,9 +141,24 @@ export class KoiView {
     (this.shade.material as ShaderMaterial).uniforms.uShadow.value = shadow;
   }
 
+  /** Put on a color, at once or over a moment. */
+  dye(art: string, color: string, gently = false) {
+    const { paint, marks } = paintFor(art, color);
+    const now = this.own.uPaint.value as Vector4;
+    this.goal.set(...paint);
+    // From its own color only the amount grows, and going back only that shrinks.
+    if (!paint[3]) this.goal.set(now.x, now.y, now.z, 0);
+    else if (now.w < 0.01) now.set(paint[0], paint[1], paint[2], 0);
+    if (marks) this.own.uMarks.value = marks;
+    if (!gently) now.copy(this.goal);
+  }
+  private goal = new Vector4(0, 0, 0, 0);
+
   sync() {
     const s = this.swimmer;
     s.pose();
+    (this.own.uPaint.value as Vector4).lerp(this.goal, 0.09);
+    this.own.uMouth.value = s.mouth;
     this.own.uLength.value = s.length;
     this.own.uBeat.value = s.beat % (Math.PI * 2);
     this.own.uFinBeat.value = s.finBeat;
@@ -226,10 +245,20 @@ const koiFragment = /* glsl */ `
   uniform sampler2D uSkin;
   uniform float uDepth, uSunk, uShown;
   uniform vec4 uTint; // a colour of its own, and how much of it
+  uniform float uMouth;
   ${waterChunk}
+  ${paintChunk}
   void main() {
     vec4 skin = texture2D(uSkin, vUv); // premultiplied
     if (skin.a < 0.004) discard;
+    skin.rgb = painted(skin.rgb / skin.a) * skin.a;
+    if (uMouth > 0.0) {
+      // Opening its mouth: a small dark round with a pale lip, at the very tip.
+      vec2 m = (vUv - vec2(0.9475, 0.484)) * vec2(1.0, 0.459);
+      float r = length(m) / 0.0125;
+      skin.rgb = mix(skin.rgb, vec3(0.92, 0.80, 0.74) * skin.a, uMouth * (1.0 - smoothstep(1.0, 1.35, r)));
+      skin.rgb = mix(skin.rgb, vec3(0.16, 0.07, 0.07) * skin.a, uMouth * (1.0 - smoothstep(0.55, 0.85, r)));
+    }
     // The same sun and web of light that fall on the stones, a little higher in the water.
     vec4 light = lightAt(vPond + vec2(-0.16, 0.27));
     float sun = light.z;
