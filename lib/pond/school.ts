@@ -1,10 +1,12 @@
 import { clamp, type Random } from "./random";
-import { inside, Swimmer, type Clearing, type Company, type Nature, type Visitor } from "./swim";
+import { inside, Keep, type Clearing } from "./keep";
+import { Swimmer, type Company, type Nature, type Visitor } from "./swim";
 
 /** Two koi that share a picture swim as mirror images. The markings themselves are never changed. */
 export type Look = { mirror?: boolean };
 
-export type Fish = Nature & Look & { art: string };
+/** Own: left by this visitor, and here for their whole visit. */
+export type Fish = Nature & Look & { art: string; own?: boolean };
 
 /**
  * The Kohaku is the largest and nearest the surface. There is only ever one Ogon and one Showa.
@@ -38,14 +40,47 @@ export function roomFor(width: number, height: number) {
   return { area, count };
 }
 
+/** Never two of these at once. */
+export const ALONE = ["ogon", "showa"];
+
+/** Whether one more of this kind would suit these. */
+export const suits = (art: string, others: string[]) => others.filter((o) => o === art).length < (ALONE.includes(art) ? 1 : 2);
+
+/**
+ * Who swims today: our Kohaku, then koi people have left, in the places and sizes that suit the
+ * pond. Where too few have been left, our own stay. The first letter's koi comes along, too.
+ */
+export function lineUp(count: number, left: string[], letter?: string): Fish[] {
+  const fish: Fish[] = FISH.slice(0, count).map((f) => ({ ...f, mirror: false }));
+  const waiting = [...left];
+  const arts = [fish[0].art];
+  if (letter && letter !== arts[0]) {
+    arts.push(letter);
+    const same = waiting.indexOf(letter);
+    if (same >= 0) waiting.splice(same, 1);
+  }
+  while (waiting.length && arts.length < count) {
+    const art = waiting.shift() as string;
+    if (suits(art, arts)) arts.push(art);
+  }
+  // Our own fill the rest, starting with whichever kinds are not there yet.
+  const spare = [...new Set([...fish.map((f) => f.art), ...FISH.map((f) => f.art)])].filter((art) => !arts.includes(art));
+  while (arts.length < count) arts.push(spare.shift() ?? ["sanke", "kohaku", "asagi"].find((art) => suits(art, arts)) ?? "tancho");
+  // With nobody's koi, each keeps the place it was made for.
+  if (left.length || letter) fish.forEach((f, i) => (f.art = arts[i]));
+  fish.forEach((f, i) => (f.mirror = fish.some((o, n) => n < i && o.art === f.art && !o.mirror)));
+  return fish;
+}
+
 /** All the koi together. Knows nothing about drawing. */
 export class School {
   readonly koi: Swimmer[];
+  readonly keep = new Keep();
   private company: Company;
 
   constructor(readonly fish: Fish[], random: Random) {
     this.koi = fish.map((f) => new Swimmer(f, random));
-    this.company = { koi: this.koi, visitor: null };
+    this.company = { koi: this.koi, visitor: null, keep: this.keep };
     this.random = random;
   }
 
@@ -84,7 +119,7 @@ export class School {
   /** Koi come toward a visitor, but not onto the words. */
   set visitor(at: Visitor | null) {
     const { clearing } = this.company;
-    this.company.visitor = at && clearing && inside(clearing, at.x, at.y) > 0 ? null : at;
+    this.company.visitor = at && ((clearing && inside(clearing, at.x, at.y) > 0) || this.keep.near(at.x, at.y, 0.8)) ? null : at;
   }
 
   /** Water to leave free for words; null gives it back. */
@@ -93,19 +128,28 @@ export class School {
     if (clearing) this.visitor = this.company.visitor;
   }
 
-  /** One more koi, left by a visitor, is part of the pond from now on. */
-  join(koi: Swimmer, fish: Fish) {
-    koi.length = fish.length * this.scale;
-    koi.setBounds(this.half.x, this.half.y);
-    this.koi.push(koi);
-    this.fish.push(fish);
+  /** Koi of these kinds stay out of sight just now, except the ones named here. */
+  private away: { kinds: string[]; but: Swimmer | null } = { kinds: [], but: null };
+  hide(kinds: string[], but: Swimmer | null = null) {
+    this.away = { kinds, but };
   }
 
-  part(koi: Swimmer) {
-    const i = this.koi.indexOf(koi);
-    if (i < 0) return;
-    this.koi.splice(i, 1);
-    this.fish.splice(i, 1);
+  /** This place in the pond belongs to another koi now. */
+  change(i: number, art: string, own = false) {
+    const fish = this.fish[i];
+    fish.art = art;
+    fish.own = own;
+    fish.mirror = this.fish.some((f, n) => n < i && f.art === art && !f.mirror);
+    if (own) fish.length = Math.max(fish.length, 2.9);
+    this.koi[i].length = fish.length * this.scale;
+    this.onChange(i);
+  }
+  /** Told when a koi needs drawing anew. */
+  onChange: (i: number) => void = () => {};
+
+  /** A koi big enough, and near enough to the surface, to carry a letter. */
+  carries(i: number) {
+    return i === 0 || (this.fish[i].length >= 2.6 && this.fish[i].depth < 0.7);
   }
 
   /** The largest koi, who leads the way in. */
@@ -131,7 +175,26 @@ export class School {
   /** 1 is their usual pace; everything they do slows or quickens with it. */
   tempo = 1;
 
+  private look = 0;
+  private under = new Set<Swimmer>();
+
   update(dt: number) {
     for (const k of this.koi) k.update(k.guided ? dt : dt * this.tempo, this.company);
+    this.look -= dt;
+    if (this.look <= 0) {
+      // They swim round words. Should one still come too close, it goes deep until it is past.
+      this.look = 0.12;
+      for (const k of this.koi) {
+        const by = this.under.has(k) ? 0.3 : 0.08;
+        // Going deep takes a moment, so it looks where it will be by then.
+        const [x, y] = [k.velocityX * 0.8, k.velocityY * 0.8];
+        if (!k.guided && this.keep.texts.some((t) => t.seen && (k.over(t, by) || k.over({ ...t, x: t.x - x, y: t.y - y }, by)))) this.under.add(k);
+        else this.under.delete(k);
+      }
+    }
+    this.koi.forEach((k, i) => {
+      const down = this.under.has(k) || (k !== this.away.but && this.away.kinds.includes(this.fish[i].art));
+      k.dive = clamp(k.dive + (down ? dt / 0.7 : -dt / 1.6), 0, 1);
+    });
   }
 }

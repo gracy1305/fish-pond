@@ -188,6 +188,17 @@ body {
   letter-spacing: 0;
 }
 
+.letter .from {
+  margin-top: 1.1em;
+  font-size: max(0.4em, 12px);
+  font-style: italic;
+  line-height: 1.2;
+}
+
+.letter .from:empty {
+  display: none;
+}
+
 .letter .author {
   margin-top: 1.5em;
 }
@@ -206,6 +217,10 @@ body {
   .letter .author,
   .letter .title {
     font-size: 0.55em;
+  }
+
+  .letter .from {
+    font-size: 0.5em;
   }
 }
 
@@ -380,6 +395,11 @@ body {
   line-height: 1.2;
   transform: translate(-50%, -50%);
   filter: blur(6px);
+  width: max-content;
+  max-width: 88vw;
+  text-align: center;
+  text-wrap: balance;
+  white-space: normal;
 }
 
 /* The sheet moves over to make room for the koi beside it. */
@@ -387,7 +407,7 @@ body {
   left: calc(50% + 13vw);
 }
 
-.pond:is([data-leave="letter"], [data-leave="sending"]) :is(.send-one, .never-mind),
+.pond[data-leave="letter"] :is(.send-one, .never-mind),
 .pond[data-leave="letter"] .turn.after {
   left: calc(50% + 13vw);
 }
@@ -422,7 +442,8 @@ body {
     bottom: 13.5vh;
   }
 
-  .pond:is([data-leave="letter"], [data-leave="sending"]) :is(.letter, .send-one, .never-mind) {
+  .pond[data-leave="sending"] .letter,
+  .pond[data-leave="letter"] :is(.letter, .send-one, .never-mind) {
     left: 50%;
   }
 
@@ -434,7 +455,7 @@ body {
     top: 76.5%;
   }
 
-  .pond:is([data-leave="letter"], [data-leave="sending"]) .never-mind {
+  .pond[data-leave="letter"] .never-mind {
     bottom: 10.5vh;
   }
 
@@ -517,8 +538,7 @@ body {
 }
 
 .pond[data-leave="koi"] :is(.koi-name, .turn, .this-one, .never-mind),
-.pond[data-leave="letter"] :is(.turn, .send-one, .never-mind),
-.pond[data-leave="sending"] .never-mind {
+.pond[data-leave="letter"] :is(.turn, .send-one, .never-mind) {
   visibility: visible;
   opacity: 1;
   transition: opacity 1.4s ease 0.5s;
@@ -529,15 +549,65 @@ body {
   transition-delay: 1.7s;
 }
 
-.pond[data-leave] .leaving button {
+.pond:is([data-leave="koi"], [data-leave="letter"]) .leaving button {
   pointer-events: auto;
 }
 
-.pond[data-leave="said"] .found {
+/* The letter folds away, or the koi swims across to its place, and then the arrows come. */
+.pond[data-leave="koi"] .turn {
+  animation: arrive 1.4s ease 1.7s backwards;
+}
+
+.pond[data-leave="letter"] .turn {
+  animation: arrive-again 1s ease 2.2s backwards;
+}
+
+@keyframes arrive {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes arrive-again {
+  from {
+    opacity: 0;
+  }
+}
+
+/* An arrow slips away while a koi swims past it. It can still be pressed. */
+.pond[data-passing~="before"] .leaving .turn.before,
+.pond[data-passing~="after"] .leaving .turn.after {
+  opacity: 0;
+  transition: opacity 0.35s ease;
+}
+
+.pond[data-leave] .leaving .turn {
+  transition: opacity 0.6s ease;
+}
+
+/* Ready to be read out as soon as it is written. */
+.pond[data-leave="sending"] .found {
+  visibility: visible;
+  transition: none;
+}
+
+/* Once it is sent, there is nothing left to undo. */
+.pond:is([data-leave="sending"], [data-leave="said"]) .never-mind {
+  visibility: hidden;
+  opacity: 0;
+  transition: none;
+}
+
+.pond:is([data-leave="said"], [data-leave="full"]) .found {
   visibility: visible;
   opacity: 1;
   filter: none;
   transition: opacity 1.6s ease, filter 1.6s ease;
+}
+
+/* The letter folds away first. */
+.pond[data-leave="full"] .found {
+  transition-delay: 1.5s;
 }
 
 .pond[data-leave] {
@@ -568,7 +638,7 @@ body {
   transition: none;
 }
 
-/* Temporary: for testing only, removed when the real controls arrive. */
+/* For testing only; the public site does not have it. */
 .test-switch {
   position: fixed;
   right: max(16px, env(safe-area-inset-right));

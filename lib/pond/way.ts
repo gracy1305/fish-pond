@@ -23,6 +23,48 @@ export const lengthsLeft = (path: Point[], end: number) => {
   return left;
 };
 
+/** A path made perfectly smooth, to be swum exactly: evenly spaced points, no sudden bends. */
+export class Track {
+  static readonly STEP = 0.05;
+  readonly points: Point[] = [];
+  readonly length: number;
+
+  constructor(path: Point[], soft = 0.7) {
+    const even: Point[] = [path[0]];
+    let need = Track.STEP;
+    for (let i = 1; i < path.length; i++) {
+      const [a, b] = [path[i - 1], path[i]];
+      const far = Math.hypot(b.x - a.x, b.y - a.y);
+      let on = need;
+      for (; on <= far; on += Track.STEP) even.push({ x: a.x + ((b.x - a.x) * on) / far, y: a.y + ((b.y - a.y) * on) / far });
+      need = on - far;
+    }
+    // Each point becomes the middle of its neighbours, twice, so the bends begin and end gently.
+    const wide = Math.round(soft / Track.STEP);
+    const ease = (p: Point[]) =>
+      p.map((_, i) => {
+        const w = Math.min(wide, i, p.length - 1 - i);
+        let [x, y] = [0, 0];
+        for (let n = i - w; n <= i + w; n++) {
+          x += p[n].x;
+          y += p[n].y;
+        }
+        return { x: x / (2 * w + 1), y: y / (2 * w + 1) };
+      });
+    this.points = ease(ease(even));
+    this.length = (this.points.length - 1) * Track.STEP;
+  }
+
+  at(far: number): Point & { heading: number } {
+    const last = this.points.length - 1;
+    const i = clamp(far / Track.STEP, 0, last - 0.001);
+    const n = Math.floor(i);
+    const [a, b] = [this.points[n], this.points[n + 1]];
+    const [c, d] = [this.points[Math.max(n - 3, 0)], this.points[Math.min(n + 4, last)]];
+    return { x: a.x + (b.x - a.x) * (i - n), y: a.y + (b.y - a.y) * (i - n), heading: Math.atan2(d.y - c.y, d.x - c.x) };
+  }
+}
+
 /** A curve that leaves one way, arrives another, and comes to rest there. */
 export class Way {
   readonly path: Point[];

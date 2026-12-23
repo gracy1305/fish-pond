@@ -1,9 +1,12 @@
 import type { PlaneGeometry, Scene, Texture, IUniform } from "three";
 import type { BudPlace, Letters } from "./letters";
+import type { Gift, Mail } from "./mail";
 import { clamp, seeded, smooth } from "./random";
 import type { School } from "./school";
+import type { Turns } from "./turns";
 import { FLOWER, PAPER, Sprite, type Sheet } from "./sheet";
-import type { Clearing, Swimmer } from "./swim";
+import { Shy, type Clearing, type Keep } from "./keep";
+import type { Swimmer } from "./swim";
 import { ahead, bring, easiest, Way, type Goal, type Point } from "./way";
 import type { Choice } from "./words";
 
@@ -32,6 +35,8 @@ export class Lotus {
   /** From 0 to 1 over a moment, as it begins to go along with a koi. */
   private eager = 1;
   private sway = Math.random() * 6;
+  /** Closes and opens this much faster. */
+  quick = 1;
   private bud: Sprite;
   private half: Sprite;
   private open: Sprite;
@@ -89,10 +94,12 @@ export class Lotus {
     this.shownTo = 0;
   }
 
-  update(dt: number, half: Point) {
+  /** Beside its koi, but never over the page's words. */
+  update(dt: number, half: Point, keep?: Keep) {
     this.sway += dt;
     if (this.koi) {
-      const to = this.beside(this.koi);
+      const beside = this.beside(this.koi);
+      const to = keep ? keep.out(beside, this.size * 0.45) : beside;
       const edge = this.size * 0.45;
       this.eager = Math.min(this.eager + dt / 1.6, 1);
       const lag = 0.55 + 2.4 * (1 - this.eager) ** 2;
@@ -104,7 +111,7 @@ export class Lotus {
       }
     }
     const gap = this.bloomTo - this.bloom;
-    this.bloom += clamp(gap, -dt * 1.1, dt * 1.1);
+    this.bloom += clamp(gap, -dt * 1.1 * this.quick, dt * 1.1 * this.quick);
     this.shown = clamp(this.shown + Math.sign(this.shownTo - this.shown) * dt * 0.85, 0, 1);
     const b = this.bloom;
     const s = this.size * (0.75 + 0.25 * smooth(this.shown, 0, 1));
@@ -128,6 +135,8 @@ const send = (koi: Swimmer, way: Way, brisk: number): Errand => {
   return { koi, way, brisk };
 };
 
+/** How long to wait for a letter that is still on its way here before using one of ours. */
+const LATE = 1.4;
 type Errand = { koi: Swimmer; way: Way; brisk: number };
 /** How long the koi waits before it comes, and by when its lotus opens, wherever it has got to. */
 const WAIT = { heavy: 0.8, okay: 0, good: 0.45 };
@@ -151,12 +160,15 @@ export class Post {
   private settled = false;
   private errand: Errand | null = null;
   private lotuses: Lotus[];
-  private carriers: { koi: Swimmer; lotus: Lotus; since: number }[] = [];
+  private carriers: { koi: Swimmer; lotus: Lotus; since: number; gift: Gift | null }[] = [];
+  /** The letter a stranger left that is being brought, or null for one of ours. */
+  private gift: Gift | null = null;
+  private waited = 0;
   private from: Lotus | null = null;
   private letter: Sprite;
   private leaving: Sprite;
   private gone = { x: 0, y: 0, toX: 0, toY: 0, size: 1, turn: 0, age: Infinity };
-  private petals: { sprite: Sprite; at: Point; to: Point; turn: number; spin: number; age: number; size: number }[];
+  private petals: { sprite: Sprite; at: Point; to: Point; turn: number; spin: number; age: number; size: number; shy: Shy }[];
   private half: Point = { x: 1, y: 1 };
   private nextBud = 0;
   private more = false;
@@ -177,6 +189,8 @@ export class Post {
     private sheet: Sheet,
     private page: Letters,
     private pads: () => Point[],
+    private mail: Mail | null,
+    private turns: Turns,
     scene: Scene,
     art: (name: string) => Texture,
     shared: Record<string, IUniform>,
@@ -188,10 +202,10 @@ export class Post {
     this.letter = make("letter-folded", PAPER, 0.24, envelope);
     this.leaving = make("letter-folded", PAPER, 0.2, envelope);
     this.letter.order = 6.8;
-    this.petals = Array.from({ length: 6 }, (_, i) => {
+    this.petals = Array.from({ length: 3 }, (_, i) => {
       const sprite = make(`petal-${(i % 4) + 1}`, FLOWER, 0.16);
       sprite.order = 6.5;
-      return { sprite, at: { x: 0, y: 0 }, to: { x: 0, y: 0 }, turn: 0, spin: 0, age: -1, size: 0.4 };
+      return { sprite, at: { x: 0, y: 0 }, to: { x: 0, y: 0 }, turn: 0, spin: 0, age: -1, size: 0.4, shy: new Shy() };
     });
   }
 
@@ -251,6 +265,11 @@ export class Post {
     this.page.links(false);
   }
 
+  /** Koi that have a letter to look after. */
+  get busy() {
+    return [this.errand?.koi, ...this.carriers.map((c) => c.koi)];
+  }
+
   /** Seconds without a letter, once there has been one to read. */
   get idle() {
     return this.quiet;
@@ -286,9 +305,11 @@ export class Post {
     this.since = -1;
     this.quiet = 0;
     this.more = false;
+    this.waited = 0;
     if (choice === "okay") {
       this.enter("none");
       this.nextBud = 2.6;
+      void this.mail?.ask(3);
     } else {
       this.enter("waiting");
     }
@@ -325,12 +346,13 @@ export class Post {
     this.petals.forEach((p, i) => {
       const from = this.wide ? { x: -half.x * (0.2 + 0.9 * random()), y: half.y + 0.4 } : { x: -half.x - 0.4, y: half.y * (0.1 + 0.8 * random()) };
       p.at = i % 3 === 2 ? { x: half.x + 0.4, y: -half.y * 0.6 * random() } : from;
-      const angle = (i / 6) * Math.PI * 2 + random();
+      const angle = (i / 3) * Math.PI * 2 + random();
       p.to = { x: Math.cos(angle) * half.x * 0.72, y: Math.sin(angle) * half.y * 0.72 };
       p.turn = random() * 6;
       p.spin = (random() < 0.5 ? -1 : 1) * (0.1 + 0.12 * random());
       p.size = 0.34 + 0.14 * random();
-      p.age = -1.2 - i * 1.1;
+      // Never more than five petals on the water: the last one waits until the question's has gone.
+      p.age = i < 2 ? -1.2 - i * 1.4 : -17;
     });
   }
 
@@ -353,11 +375,23 @@ export class Post {
     return places;
   }
 
+  /** A letter may still be on its way here; give it a moment. */
+  private late(dt: number) {
+    if (!this.mail?.pending || this.waited > LATE) return false;
+    this.waited += dt;
+    return true;
+  }
+
   private arrive() {
     const heavy = this.choice === "heavy";
+    // The koi someone left brings the letter they chose.
+    this.gift = this.mail?.gifts[0] ?? null;
+    const bearer = this.gift && this.turns.now(this.gift.koi);
+    if (!bearer) this.gift = null;
+    this.waited = 0;
     const size = heavy ? 1.35 : 1.6;
     const rest = this.wide ? { x: this.sheet.box.left, y: 0 } : { x: 0, y: this.sheet.box.top };
-    const plans = (heavy ? this.gentle : [this.school.kohaku]).map((koi) => {
+    const plans = (bearer ? [bearer] : heavy && this.gentle.length ? this.gentle : [this.school.kohaku]).map((koi) => {
       const goals: Goal<1 | -1>[] = [];
       for (const side of [1, -1] as const) {
         for (let i = 0; i < 12; i++) {
@@ -387,7 +421,8 @@ export class Post {
   private openLetter(lotus: Lotus) {
     this.from = lotus;
     lotus.bloomTo = 2;
-    this.page.write();
+    this.page.write(this.gift);
+    if (this.gift) this.mail?.open(this.gift);
     this.sheet.layout(this.half.x, this.half.y);
     this.enter("opening");
   }
@@ -397,6 +432,7 @@ export class Post {
     const carrier = this.carriers[index];
     if (this.choice !== "okay" || this.stage !== "none" || !carrier) return;
     const { koi, lotus } = carrier;
+    this.gift = carrier.gift;
     this.carriers.splice(index, 1);
     lotus.koi = koi;
     this.unlink();
@@ -428,7 +464,7 @@ export class Post {
     const quick = dt * this.haste;
     this.clock += quick * (this.stage === "out" && choice ? PACE[choice] : 1);
     if (this.since >= 0) this.since += dt;
-    if (this.stage === "waiting" && choice && this.clock > WAIT[choice]) this.arrive();
+    if (this.stage === "waiting" && choice && this.clock > WAIT[choice] && !this.late(dt)) this.arrive();
     const left = this.lead();
     if (this.stage === "coming" && choice) {
       const [soonest, latest] = OPENS[choice];
@@ -456,9 +492,19 @@ export class Post {
     } else if (this.more && this.stage === "none" && !this.errand && choice) {
       this.more = false;
       this.arrive();
+    } else if (this.more && this.stage === "none" && this.late(dt)) {
+      // Another letter is nearly here.
+    } else if (this.more && this.stage === "none" && this.mail?.gifts.length && this.mail.gifts[0].koi !== this.kind(this.errand?.koi)) {
+      // Someone else's koi brings the next one.
+      this.more = this.settled = false;
+      this.free();
+      this.from?.leave();
+      this.arrive();
     } else if (this.more && this.stage === "none") {
       // Otherwise a new bud comes up beside the same koi.
       this.more = false;
+      this.waited = 0;
+      this.gift = this.mail?.gifts[0] ?? null;
       const old = this.from;
       old?.leave();
       const next = this.lotuses.find((l) => l !== old && l.shown === 0) ?? this.lotuses[1];
@@ -471,25 +517,33 @@ export class Post {
     }
 
     this.carry(dt);
-    for (const lotus of this.lotuses) lotus.update(quick, this.half);
+    for (const lotus of this.lotuses) lotus.update(quick, this.half, choice === "okay" ? this.school.keep : undefined);
     this.float(dt);
+  }
+
+  private kind(koi: Swimmer | undefined) {
+    return koi && this.school.fish[this.school.koi.indexOf(koi)]?.art;
   }
 
   /** On an okay day a few koi always have a bud beside them. */
   private tend(dt: number) {
     if (this.paused) return;
     this.nextBud -= dt;
-    if (this.nextBud <= 0 && this.carriers.length < 3) {
+    if (this.nextBud <= 0 && this.carriers.length < 3 && !this.late(dt)) {
       this.nextBud = this.carriers.length < 2 ? 0.8 : 6;
       const taken = this.carriers.map((c) => c.koi);
       const lotus = this.lotuses.find((l) => l.shown === 0 && l.shownTo === 0);
       const { half } = this;
       const able = this.school.koi.filter((k, i) => !taken.includes(k) && k !== this.errand?.koi && this.school.fish[i].depth < 0.7 && k.length > 1.9);
       const inView = able.filter((k) => Math.abs(k.x) < half.x - 1.4 && Math.abs(k.y) < half.y - 1.4);
-      const koi = inView[Math.floor(this.random() * inView.length)];
+      // Buds with letters people left come first, each beside the koi they chose.
+      let gift = lotus ? (this.mail?.gifts.find((g) => !this.carriers.some((c) => c.gift === g)) ?? null) : null;
+      const bearer = gift && this.turns.now(gift.koi, this.errand ? [...taken, this.errand.koi] : taken);
+      if (!bearer) gift = null;
+      const koi = bearer ?? inView[Math.floor(this.random() * inView.length)];
       if (lotus && koi) {
         lotus.join(koi, this.random() < 0.5 ? 1 : -1, 0, 1.15);
-        this.carriers.push({ koi, lotus, since: this.time });
+        this.carriers.push({ koi, lotus, since: this.time, gift });
       }
     }
     const open = this.stage !== "none";
@@ -601,7 +655,8 @@ export class Post {
       p.at.y = toward(p.at.y, p.to.y, dt, 7);
       p.turn += p.spin * dt;
       const wave = this.time * 0.5 + p.size * 40;
-      p.sprite.set(p.at.x + 0.12 * Math.sin(wave), p.at.y + 0.12 * Math.cos(wave * 0.8), p.size, p.turn, smooth(p.age, 0, 1) * (1 - smooth(p.age, 60, 66)), 0.2 * Math.sin(wave), 0.2 * Math.cos(wave));
+      const at = p.shy.from(p.at, p.size * 0.6, this.school.keep, this.hold, dt);
+      p.sprite.set(at.x + 0.12 * Math.sin(wave), at.y + 0.12 * Math.cos(wave * 0.8), p.size, p.turn, smooth(p.age, 0, 1) * (1 - smooth(p.age, 60, 66)) * p.shy.shown, 0.2 * Math.sin(wave), 0.2 * Math.cos(wave));
       if (p.age > 66) p.age = -1;
     }
   }

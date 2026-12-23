@@ -1,18 +1,21 @@
 /**
  * Watches the koi for a long time without drawing them.
  * Run: npm run test:swim            (or: npm run test:swim -- 1,2,3 phone)
- * Add "left" for a pond where a visitor has left two koi of their own.
+ * Koi take turns under the lily pads all the while. Add "links" for a pond with links along the bottom.
  */
 import { seeded } from "../lib/pond/random";
-import { FISH, roomFor, School, type Fish } from "../lib/pond/school";
-import { Swimmer } from "../lib/pond/swim";
+import { padsIn } from "../lib/pond/floating";
+import { FISH, lineUp, roomFor, School } from "../lib/pond/school";
+import { Turns } from "../lib/pond/turns";
 import { COLUMNS } from "../lib/pond/swim";
 
 const MINUTES = 10;
 const HZ = 60;
 const EVERY = 6; // look ten times a second
 const seeds = (process.argv[2] ?? "1,2,3,4,5,6").split(",").map(Number);
-const left: Fish[] = process.argv.includes("left") ? ["tancho", "ogon"].map((art) => ({ art, length: 2.9, depth: 0.12, pace: 0.9, curiosity: 0.7 })) : [];
+const links = process.argv.includes("links");
+/** What people might have left. */
+const LEFT = ["ogon", "tancho", "tancho", "kohaku", "showa", "ogon", "asagi", "platinum", "shusui", "bekko", "sanke", "hi-utsuri", "kohaku"];
 const verbose = process.argv.includes("-v");
 
 const only = process.argv[3];
@@ -28,18 +31,26 @@ const visits = ["alone", "visited"] as const;
 let failed = false;
 for (const { name, width, height } of screens) {
   const { area, count: own } = roomFor(width, height);
-  const count = own + left.length;
+  const count = own;
   const aspect = width / height;
   for (const visit of visits) {
-    const total = { looks: 0, out: 0, worstOut: 0, bunch: 0, longBunch: 0, stacked: 0, longStacked: 0, stuck: 0, circles: 0, fold: 0, settle: 0, crossings: 0, middle: 0, resting: 0, near: 0, visitLooks: 0, clipped: 0, dizzy: 0, lingering: 0 };
+    const total = { looks: 0, out: 0, worstOut: 0, bunch: 0, longBunch: 0, stacked: 0, longStacked: 0, stuck: 0, circles: 0, fold: 0, settle: 0, crossings: 0, middle: 0, resting: 0, near: 0, visitLooks: 0, clipped: 0, dizzy: 0, lingering: 0, turns: 0, double: 0, dived: 0, onWords: 0 };
     const perFish = Array.from({ length: count }, () => ({ out: 0, middle: 0, cross: 0 }));
     for (const seed of seeds) {
       const halfW = Math.sqrt(area * aspect) / 2;
       const halfH = halfW / aspect;
       const random = seeded(seed);
-      const school = new School(FISH.slice(0, own), random);
+      const school = new School(lineUp(own, LEFT), random);
       school.setBounds(halfW, halfH);
-      left.forEach((fish) => school.join(new Swimmer(fish, random), { ...fish }));
+      const turns = new Turns(school, () => padsIn(halfW, halfH), () => true);
+      turns.seed = seed;
+      turns.resize(halfW, halfH);
+      turns.welcome(LEFT, true);
+      if (links) {
+        const wide = halfW > halfH;
+        const text = { x: 0, y: -halfH * (wide ? 0.92 : 0.69), halfWidth: wide ? 3.1 : 3.8, halfHeight: 0.24, seen: true };
+        school.keep.set([text], { x: halfW, y: halfH });
+      }
       const chance = seeded(seed + 999);
       const anchors = school.koi.map((k) => ({ x: k.x, y: k.y, since: 0 }));
       const wound = school.koi.map(() => 0);
@@ -47,6 +58,11 @@ for (const { name, width, height } of screens) {
       const stacked = new Map<string, number>();
       let bunched = 0;
       let tapAt = -1;
+      const change = school.onChange;
+      school.onChange = (i) => {
+        change(i);
+        total.turns++;
+      };
       let visitor: { x: number; y: number } | null = null;
       for (let i = 0; i < MINUTES * 60 * HZ; i++) {
         const t = i / HZ;
@@ -62,6 +78,9 @@ for (const { name, width, height } of screens) {
           }
         }
         school.update(1 / HZ);
+        turns.update(1 / HZ, true);
+        const kinds = school.fish.map((f) => f.art);
+        if (["ogon", "showa"].some((art) => kinds.filter((k) => k === art).length > 1)) total.double++;
         for (const [n, k] of school.koi.entries()) {
           if (k.turning * wound[n] < 0 && Math.abs(k.turning) > 0.05) wound[n] = 0;
           wound[n] += k.turning / HZ;
@@ -78,6 +97,14 @@ for (const { name, width, height } of screens) {
           y: k.y - Math.sin(k.heading) * k.length * 0.15,
         }));
         for (const [n, k] of school.koi.entries()) {
+          if (k.dive > 0.5) total.dived++;
+          else if (k.sunk < 0.5 && school.keep.texts.some((w) => k.over(w, -0.1))) total.onWords++;
+          // Out of sight under a pad, it is nowhere in particular.
+          if (k.sunk > 0.6) {
+            anchors[n] = { x: k.x, y: k.y, since: t };
+            wound[n] = 0;
+            continue;
+          }
           k.pose();
           let over = 0;
           for (let c = 0; c <= COLUMNS; c += 2) {
@@ -122,7 +149,7 @@ for (const { name, width, height } of screens) {
         for (let a = 0; a < count; a++) {
           let close = 0;
           for (let b = 0; b < count; b++) {
-            if (a === b) continue;
+            if (a === b || Math.max(school.koi[a].sunk, school.koi[b].sunk, school.koi[a].dive, school.koi[b].dive) > 0.6) continue;
             const d = Math.hypot(middles[a].x - middles[b].x, middles[a].y - middles[b].y);
             if (d < 1.7) close++;
             if (b > a) {
@@ -155,6 +182,9 @@ for (const { name, width, height } of screens) {
       total.stuck > (visit === "alone" ? 22 : 30) && "gets stuck",
       (total.circles > 5 || total.dizzy / each > 0.02) && "circles",
       total.settle > 6 && "settles slowly",
+      total.turns / seeds.length < (MINUTES * 60) / 90 && "does not take turns",
+      total.double > 0 && "two Ogon or Showa at once",
+      total.onWords / each > 0.002 && "swims over words",
     ].filter(Boolean);
     failed ||= problems.length > 0;
     console.log(
@@ -163,6 +193,8 @@ for (const { name, width, height } of screens) {
         `  in the middle ${percent(total.middle, each)}, crossings per koi per minute ${(total.crossings / count / minutes).toFixed(1)}\n` +
         `  three close ${percent(total.bunch, total.looks)}, longest ${total.longBunch.toFixed(1)} s; lying along another ${percent(total.stacked, total.looks)}, over 4 s ${percent(total.lingering, total.looks)}, longest ${total.longStacked.toFixed(1)} s\n` +
         `  longest in one place ${total.stuck.toFixed(0)} s, resting ${percent(total.resting, each)}, past two circles one way ${percent(total.dizzy, each)}, most ${total.circles.toFixed(1)}, sharpest bend ${total.fold.toFixed(2)}` +
+        `\n  koi that changed places per minute ${(total.turns / minutes).toFixed(2)}` +
+        (links ? `, over the links ${percent(total.onWords, each)}, gone deep to pass them ${percent(total.dived, each)}` : "") +
         (visit === "visited" ? `\n  near the visitor ${percent(total.near, total.visitLooks)}, slowest to settle after a tap ${total.settle.toFixed(1)} s` : ""),
     );
     if (verbose) console.log(perFish.map((p, n) => `    ${FISH[n].art}: edge ${percent(p.out, total.looks)} middle ${percent(p.middle, total.looks)} crossings/min ${(p.cross / minutes).toFixed(1)}`).join("\n"));

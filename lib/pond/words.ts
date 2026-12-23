@@ -13,6 +13,7 @@ import {
   type IUniform,
 } from "three";
 import { overlay, shading } from "./koi";
+import { Shy, type Keep } from "./keep";
 import { clamp } from "./random";
 import { waterChunk } from "./water";
 
@@ -91,6 +92,10 @@ export class Words {
   private away = { x: 0, y: 0, since: Infinity };
   private glow = new Map<Line, number>();
   private boxes = new Map<Line, Box>();
+  /** Other words on the page, which the loose petal keeps clear of. */
+  keep: Keep | null = null;
+  private shy = new Shy();
+  private step = 0;
   /** The word being looked at, if any. */
   over: Line | null = null;
 
@@ -301,6 +306,7 @@ export class Words {
 
   update(dt: number) {
     this.time += dt;
+    this.step = dt;
     for (const line of LINES) {
       const now = this.glow.get(line) ?? 0;
       this.glow.set(line, now + ((this.over === line ? 1 : 0) - now) * (1 - Math.exp(-dt / 0.35)));
@@ -316,7 +322,7 @@ export class Words {
       const petal = l.kind === PETAL;
       const drifts = petal && l.melts;
       const down = drifts ? ease((gone - DRIFT + 4) / 4) : ease(gone / (l.melts ? MELT : FALL));
-      const level = up * (1 - down);
+      let level = up * (1 - down);
       any ||= level > 0;
       const below = 1 - up;
       // Set moving by the ripple, then carried more and more slowly.
@@ -325,11 +331,17 @@ export class Words {
       // The petal comes to rest from above, turning a little; the letters come from below.
       const turn = petal ? 1.1 * below * (1 - ease((this.time - l.up) / RISE - 0.1)) - 0.16 * carried : 0;
       this.ink.setXYZW(i, l.kind, l.em, turn, 0);
+      let away = { x: this.away.x * carried, y: this.away.y * carried };
+      if (drifts && t > 0 && down < 1 && this.keep) {
+        const at = this.shy.from({ x: l.x + away.x, y: l.y + away.y }, l.em * 0.25, this.keep, null, this.step);
+        away = { x: at.x - l.x, y: at.y - l.y };
+        level *= this.shy.shown;
+      }
       this.state.setXYZW(
         i,
         level,
-        l.fromX * below + this.away.x * carried,
-        l.fromY * below + this.away.y * carried + (petal ? l.em * 0.22 * below : -l.em * 0.2 * below) - (l.melts ? 0 : l.em * 0.34 * down),
+        l.fromX * below + away.x,
+        l.fromY * below + away.y + (petal ? l.em * 0.22 * below : -l.em * 0.2 * below) - (l.melts ? 0 : l.em * 0.34 * down),
         this.glow.get(l.line) ?? 0,
       );
     });

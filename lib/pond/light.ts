@@ -96,7 +96,7 @@ export class Light {
     for (const trace of this.traces) trace.age += dt;
     this.traces = this.traces.filter((t) => t.age < LIFE[t.kind]);
     this.koi.forEach((k, i) => {
-      if (k.depth > WAKE_DEPTH || k.sunk > 0.2) return;
+      if (k.depth > WAKE_DEPTH || Math.max(k.sunk, k.dive) > 0.2) return;
       const near = 1 - k.depth;
       const size = clamp(k.length / 3.6, 0.55, 1.1);
       const pace = Math.min(k.speed / k.pace, 1.6);

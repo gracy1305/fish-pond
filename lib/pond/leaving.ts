@@ -1,30 +1,25 @@
 import type { Leave } from "./leave";
 import { KINDS } from "./kinds";
 import type { Letters } from "./letters";
+import type { Left, Mail } from "./mail";
 import { QUOTES } from "./quotes";
 
-/** Koi left from this browser. For now they go no further than here. */
-const LEFT = "fish-pond-left";
 /** How long the last words stay when nothing moves, in seconds. */
 const SAID_FOR = 6.5;
 
-const remember = (koi: string, letter: string) => {
-  try {
-    const kept: unknown = JSON.parse(localStorage.getItem(LEFT) ?? "[]");
-    localStorage.setItem(LEFT, JSON.stringify([...(Array.isArray(kept) ? kept : []), { koi, letter }].slice(-20)));
-  } catch {
-    // Private windows may refuse; the koi still stays for this visit.
-  }
-};
+const FOUND = "someone will find it.";
+const FULL = "the pond is full of your kindness today.";
 
-type Step = "koi" | "letter" | "sending" | "said";
+/** Full: this visitor has left as many as they can today, and is only told so. */
+type Step = "koi" | "letter" | "sending" | "said" | "full";
 
 type Around = {
   letters: Letters;
   /** The moving pond, when there is one. */
   water: () => Leave | null;
-  /** The still pond, which can only show that the koi is there. */
-  still: () => Leave | null;
+  mail: Mail;
+  /** The still pond can only show that the koi is there. */
+  stay: (art: string) => void;
   art: (file: string) => string;
   later: (seconds: number, then: () => void) => number;
   /** Clear the page of the open letter, and give it back afterwards. */
@@ -46,6 +41,8 @@ export function leavingOn(root: HTMLElement, around: Around) {
   let koi = 0;
   let quote = 0;
   let timer = 0;
+  /** What became of the koi just sent; usually known long before the words come. */
+  let fate: Left | null = null;
 
   const focus = (to: string) => around.byKeys() && find(to).focus({ preventScroll: true });
   const go = (next: Step | null) => {
@@ -76,9 +73,7 @@ export function leavingOn(root: HTMLElement, around: Around) {
 
   const said = () => {
     go("said");
-    remember(KINDS[koi].art, QUOTES[quote].words);
-    found.textContent = "someone will find it.";
-    if (around.byKeys()) found.focus({ preventScroll: true });
+    found.textContent = fate === "full" ? FULL : FOUND;
   };
   const done = () => {
     go(null);
@@ -92,6 +87,17 @@ export function leavingOn(root: HTMLElement, around: Around) {
     if (step) return;
     clearTimeout(timer);
     around.begin();
+    if (around.mail.full) {
+      go("full");
+      found.textContent = FULL;
+      focus(".found");
+      const moving = water();
+      if (moving) {
+        moving.onDone = done;
+        moving.rest();
+      } else timer = later(SAID_FOR + 1.5, done);
+      return;
+    }
     koi = 0;
     // Each time, the letters begin somewhere else.
     quote = Math.floor(Math.random() * QUOTES.length);
@@ -101,13 +107,14 @@ export function leavingOn(root: HTMLElement, around: Around) {
     if (moving) {
       moving.onSaid = said;
       moving.onDone = done;
+      moving.onPass = (arrows) => (root.dataset.passing = arrows);
       moving.begin(KINDS[koi].art);
     }
     showKoi();
     focus(".this-one");
   };
   const nevermind = () => {
-    if (!step || step === "said") return;
+    if (step !== "koi" && step !== "letter") return;
     clearTimeout(timer);
     water()?.cancel();
     go(null);
@@ -129,10 +136,12 @@ export function leavingOn(root: HTMLElement, around: Around) {
   find(".send-one").addEventListener("click", () => {
     if (step !== "letter") return;
     go("sending");
-    focus(".never-mind");
+    focus(".found");
+    fate = null;
+    void around.mail.leave(KINDS[koi].art, QUOTES[quote]).then((how) => (fate = how));
     if (water()) return water()?.send();
     timer = later(1.8, () => {
-      around.still()?.stay(KINDS[koi].art);
+      around.stay(KINDS[koi].art);
       said();
       timer = later(SAID_FOR, done);
     });
@@ -161,6 +170,10 @@ export function leavingOn(root: HTMLElement, around: Around) {
   return {
     get on() {
       return step !== null;
+    },
+    /** The kind being chosen or sent just now. */
+    get kind() {
+      return step === null || step === "said" || step === "full" ? null : KINDS[koi].art;
     },
   };
 }

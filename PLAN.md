@@ -128,20 +128,21 @@ Each step is one small commit. I stop at every **CHECK** for your OK.
     - If nobody answers for about 20 seconds, the question sinks, with no koi. The small question at the bottom brings it back. After an answer it returns about a minute after the last letter is put away.
 12. Okay: a few koi with a bud beside them, each with a letter. **Approved 23 December 2026**
 13. Heavy: dim, slow, one koi arrives with a letter and stays, plus the support link. **Approved 23 December 2026**
-14. Good: warm light, the Kohaku brings a letter. **Approved 23 December 2026.** Then: leave a koi for someone, saved on this device only for now. **Built, waiting for approval**
+14. Good: warm light, the Kohaku brings a letter. **Approved 23 December 2026.** Then: leave a koi for someone, **approved 23 December 2026**
 15. Check keyboard, screen reader and contrast. **CHECK**
 
 **D. Sharing, last**
 
-16. Shared database. It stores only which koi, which note and when. No names and no typed text.
-17. Released koi reach other visitors, with a limit on how many one visitor can release.
+16. Shared database (Supabase, free plan). It stores only which koi, which note and when. No names and no typed text. **Built and tested with a pretend database, waiting for approval**
+17. Released koi reach other visitors, with a limit of 5 a day for each visitor (and 20 for each internet connection, so homes and schools can share one). **Built, waiting for approval**
+    - In every mood, the koi that arrives is one a person left, with the quote they chose and "left by a stranger" under it. Those found least go first. Nobody gets their own.
     - The pond can hold unlimited released koi, but only the numbers in step 8 show at once.
     - They take turns: every minute or so, one slips away under the lily pads and another swims out.
     - A visitor's own koi always appears right away when they release it.
-18. Seed the pond with koi carrying your own notes, so the first visitors always get one. Check that a heavy day always finds a note, even when nobody has released a koi yet.
-19. Put it online. **CHECK before it goes public**
+18. When too few koi have been left, or the database cannot be reached, our own koi and quotes fill in. Check that a heavy day always finds a note, even when nobody has released a koi yet. **Built, waiting for approval**
+19. Put it online, following [SETUP.md](SETUP.md). **CHECK before it goes public**
 
-Until step 17, a released fish cannot reach anyone else, so the site should not open to the public before then. It also does not open until step 18 is done.
+The site is not online yet.
 
 ## 6. Decisions for you
 
@@ -152,4 +153,4 @@ None of these block step 1. My suggestion is used unless you say otherwise.
 | What sets night or day? | Decided: the visitor's local time, day from 7:00 to 19:00. Heavy then dims it and good warms it. | Done |
 | Which support resources, and for which countries? | Decided: findahelpline.com, an international directory. | Done |
 | How many notes? | Decided: 14 quotes, shared by every mood. | Done |
-| Which database and host? | Choose at step 16, once the rest works. | Step 16 |
+| Which database and host? | Decided: Supabase and Vercel, both on their free plans. | Done |

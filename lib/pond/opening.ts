@@ -2,7 +2,7 @@ import { reaches, type Ring } from "./floating";
 import { clamp } from "./random";
 import type { School } from "./school";
 import type { Shoal } from "./shoal";
-import type { Clearing } from "./swim";
+import type { Clearing } from "./keep";
 import type { Post } from "./post";
 import { bezier, type Point } from "./way";
 import { CHOICES, type Choice, type Line, type Words } from "./words";

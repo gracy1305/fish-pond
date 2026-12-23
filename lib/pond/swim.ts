@@ -1,3 +1,4 @@
+import { inside, wider, type Clearing, type Keep } from "./keep";
 import { clamp, drift, smooth, type Random } from "./random";
 
 /** How a koi moves and decides. Nothing here draws, so long runs can be tested without a screen. */
@@ -28,10 +29,8 @@ export type Nature = {
 /** Where a cursor or resting finger is, in pond units. */
 export type Visitor = { x: number; y: number };
 
-/** A patch of water the koi leave free, so words can be read there. */
-export type Clearing = { x: number; y: number; halfWidth: number; halfHeight: number };
-
-export type Company = { koi: Swimmer[]; visitor: Visitor | null; clearing?: Clearing | null };
+/** Everyone and everything a koi minds: the others, a visitor, open water left free, and the page's words. */
+export type Company = { koi: Swimmer[]; visitor: Visitor | null; clearing?: Clearing | null; keep?: Keep };
 
 /** One long curve to follow, and how fast. */
 export type Guide = {
@@ -42,10 +41,6 @@ export type Guide = {
   /** Follows a tight curve closely, turning at most this fast, in radians a second. */
   nimble?: number;
 };
-
-/** How far inside the clearing a point is; 0 outside it. */
-export const inside = (c: Clearing, x: number, y: number) =>
-  Math.max(Math.min(c.halfWidth - Math.abs(x - c.x), c.halfHeight - Math.abs(y - c.y)), 0);
 
 type Mood = "swim" | "glide" | "rest";
 
@@ -78,8 +73,8 @@ export class Swimmer {
   private readonly random: Random;
   private readonly curiosity: number;
   private readonly rhythm: number;
-  private velocityX = 0;
-  private velocityY = 0;
+  velocityX = 0;
+  velocityY = 0;
   private time = 0;
   private moodEnds: number;
   private half = { x: 8, y: 4.5 };
@@ -103,6 +98,8 @@ export class Swimmer {
   sunk = 0;
   /** 0 not there yet, 1 fully there. */
   shown = 1;
+  /** The same as sunk, but for going under what must stay clear. */
+  dive = 0;
   private guide: Guide | null = null;
   private along = 0;
 
@@ -140,6 +137,21 @@ export class Swimmer {
     this.x = clamp(this.x, -halfWidth + 1, halfWidth - 1);
     this.y = clamp(this.y, -halfHeight + 1, halfHeight - 1);
     this.goalEnds = 0;
+  }
+
+  /** Swim exactly here, this moment, facing this way; the body bends as it would have. Instead of update. */
+  ride(at: { x: number; y: number; heading: number }, speed: number, effort: number, dt: number) {
+    this.time += dt;
+    const turn = turnBetween(at.heading - this.heading);
+    this.heading += turn;
+    this.turning += (turn / dt - this.turning) * (1 - Math.exp(-dt / 0.12));
+    this.speed = speed;
+    this.effort += (effort - this.effort) * (1 - Math.exp(-dt / 0.5));
+    this.x = at.x;
+    this.y = at.y;
+    this.velocityX = Math.cos(this.heading) * speed;
+    this.velocityY = Math.sin(this.heading) * speed;
+    this.flex(dt);
   }
 
   /** Follow one curve instead of choosing its own way; null lets it go. */
@@ -213,6 +225,19 @@ export class Swimmer {
     return this.fright > 0.12;
   }
 
+  /** Whether any of its body lies over these words, or within this much of them. */
+  over(c: Clearing, by: number) {
+    const near = this.length + by;
+    if (Math.abs(this.x - c.x) > c.halfWidth + near || Math.abs(this.y - c.y) > c.halfHeight + near) return false;
+    this.pose();
+    for (let n = 0; n <= COLUMNS; n += 4) {
+      const share = n / COLUMNS;
+      const wide = (share > 0.18 && share < 0.62 ? 0.15 : 0.05) * this.length + by;
+      if (inside(wider(c, wide), this.spine[n * 3], this.spine[n * 3 + 1]) > 0) return true;
+    }
+    return false;
+  }
+
   /** Something touched the water. Near koi leave, a moment after the ripple starts. */
   startle(x: number, y: number) {
     const midX = this.x - Math.cos(this.heading) * this.length * 0.12;
@@ -284,7 +309,7 @@ export class Swimmer {
       const far = Math.hypot(x - this.x, y - this.y);
       if (far < 2.5) continue;
       const way = Math.atan2(y - this.y, x - this.x);
-      const effort = (company.clearing ? this.blocked(company.clearing, x, y) * 6 : 0) + this.strays(x, y, way, back) * 3 + Math.abs(turnBetween(way - this.heading)) * 1.2 + far * 0.12;
+      const effort = this.barred(company, x, y) * 6 + this.strays(x, y, way, back) * 3 + Math.abs(turnBetween(way - this.heading)) * 1.2 + far * 0.12;
       if (effort < least) {
         least = effort;
         this.goalX = x;
@@ -312,8 +337,8 @@ export class Swimmer {
       const along = clamp(-(this.x * wayX + this.y * wayY) / (far * far || 1), 0, 1);
       const pass = Math.hypot((this.x + wayX * along) / this.half.x, (this.y + wayY * along) / this.half.y);
       let score = Math.min(far, 7) * 0.5 + this.random() * 1.2;
-      if (company.clearing) score -= this.blocked(company.clearing, x, y) * 9;
-      else score += (1 - smooth(pass, 0.1, 0.5)) * (0.8 + 3 * due) * quiet;
+      score -= this.barred(company, x, y) * 9;
+      if (!company.clearing) score += (1 - smooth(pass, 0.1, 0.5)) * (0.8 + 3 * due) * quiet;
       if (this.inMiddle(x, y)) score -= 2.5;
       // After a while turning one way, somewhere on the other side is more inviting.
       const side = Math.sign(turnBetween(Math.atan2(wayY, wayX) - this.heading));
@@ -331,6 +356,13 @@ export class Swimmer {
       }
     }
     this.goalEnds = this.time + 7 + this.random() * 6;
+  }
+
+  /** How much of the way there is not theirs to use. */
+  private barred({ clearing, keep }: Company, x: number, y: number) {
+    let sum = clearing ? this.blocked(clearing, x, y) : 0;
+    for (const room of keep?.room ?? []) sum += this.blocked(room, x, y);
+    return Math.min(sum, 2);
   }
 
   /** How much of the straight way there, body and all, would cross the clearing: 0 to 1. */
@@ -386,6 +418,8 @@ export class Swimmer {
     const pull = scared ? 4 : this.curious ? 4.5 : this.turnBack === "no" ? 1.9 : 5;
     let best = -Infinity;
 
+    const rooms = (company.keep?.room ?? []).map((r) => wider(r, L * 0.13));
+    if (company.clearing) rooms.push(company.clearing);
     const back = -Math.sign(this.wound);
     for (const first of FIRST_TURNS) {
       // Once it has found room to turn back, it does.
@@ -414,8 +448,7 @@ export class Swimmer {
           const over = Math.max(overX, 0) + Math.max(overY, 0);
           if (over > 0) cost += 2.4 * over + 6 * over * over;
 
-          if (company.clearing) {
-            const c = company.clearing;
+          for (const c of rooms) {
             const deep =
               inside(c, x + cos * L * PIVOT, y + sin * L * PIVOT) +
               inside(c, x - cos * L * 0.15, y - sin * L * 0.15) +
@@ -505,8 +538,9 @@ export class Swimmer {
   private easeY = 0;
 
   /** Beside the bank the water pushes back a little, so a swinging tail stays in view. */
-  private feelBank({ clearing }: Company) {
+  private feelBank({ clearing, keep }: Company) {
     this.pose();
+    const rooms = clearing ? [...(keep?.room ?? []), clearing] : (keep?.room ?? []);
     let clearX = 0;
     let clearY = 0;
     const past = { left: 0, right: 0, down: 0, up: 0 };
@@ -516,7 +550,7 @@ export class Swimmer {
       const y = this.spine[c * 3 + 1];
       const acrossX = Math.abs(Math.sin(this.spine[c * 3 + 2])) * wide;
       const acrossY = Math.abs(Math.cos(this.spine[c * 3 + 2])) * wide;
-      if (clearing) {
+      for (const clearing of rooms) {
         // The words push back in the same way, toward whichever side is nearer.
         const deepX = clearing.halfWidth + acrossX - Math.abs(x - clearing.x);
         const deepY = clearing.halfHeight + acrossY - Math.abs(y - clearing.y);
@@ -584,7 +618,7 @@ export class Swimmer {
       this.partX = this.partY = 0;
       if (t > this.nextPlan) {
         // It may come in from the left, but it does not slip out anywhere.
-        this.feelBank({ ...company, clearing: null });
+        this.feelBank({ ...company, clearing: null, keep: undefined });
         this.cushionX = Math.min(this.cushionX, 0);
         this.nextPlan = t + 0.15;
       }
@@ -621,9 +655,13 @@ export class Swimmer {
     this.easeY += (this.cushionY + this.partY - this.easeY) * ease(0.6);
     this.x += (this.velocityX + this.easeX) * dt;
     this.y += (this.velocityY + this.easeY) * dt;
+    this.flex(dt);
+  }
 
+  /** Move the tail and fins on a little. */
+  private flex(dt: number) {
     this.beat += Math.PI * 2 * (0.2 + 0.36 * this.effort + 0.5 * this.fright) * this.rhythm * dt;
-    this.finBeat += Math.PI * 2 * (0.2 + 0.05 * this.finDrift(t)) * dt;
+    this.finBeat += Math.PI * 2 * (0.2 + 0.05 * this.finDrift(this.time)) * dt;
 
     // Remember how the body bent, so a turn travels from the head to the tail.
     this.bendClock += dt;

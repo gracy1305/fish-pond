@@ -1,6 +1,7 @@
-import type { Mode, Pond } from "./engine";
+import type { Mode, PageText, Pond } from "./engine";
 import { PATIENCE, RETURN, type Phase } from "./opening";
-import { lettersOn } from "./letters";
+import { lettersOn, seenQuotes } from "./letters";
+import { Mail } from "./mail";
 import { leavingOn } from "./leaving";
 import { LINKS_AFTER } from "./post";
 import type { Choice, Line } from "./words";
@@ -13,6 +14,8 @@ export type PageOptions = {
   seed?: number;
   mode?: Mode;
   brief?: boolean;
+  /** Join the shared pond. Without it, everything stays on this device. */
+  shared?: boolean;
   /** Move time by hand, for recordings. */
   manual?: boolean;
 };
@@ -33,10 +36,45 @@ const beenHere = () => {
   }
 };
 
+/** Which words, links and arrows there are just now, and whether they can be seen yet. */
+function textsOn(root: HTMLElement, still: boolean): PageText[] {
+  const { phase, leave, links } = root.dataset;
+  let names: string[] = [];
+  let seen = true;
+  if (leave === "koi") names = [".koi-name", ".this-one", ".before", ".after", ".never-mind"];
+  else if (leave === "letter") names = [".send-one", ".before", ".after", ".never-mind"];
+  else if (leave) names = [".found"];
+  else if (phase === "resting") names = [".again"];
+  else if (phase === "gone") {
+    names = [".links > *"];
+    seen = links !== undefined;
+  } else {
+    names = ["h1", ".choices button"];
+    seen = phase === "asking";
+  }
+  // Without movement, the letter and the koi being chosen are part of the page.
+  if (still && (leave === "koi" || leave === "letter")) names.push(".koi-picture");
+  if (still && (leave === "letter" || root.dataset.letter === "open")) names.push(".letter");
+  // Links keep their water before they show, so nobody has to leave it in a hurry.
+  if (names[0] === ".links > *" && !seen) root.dataset.links = "";
+  const page = root.getBoundingClientRect();
+  const range = document.createRange();
+  const texts = [...root.querySelectorAll(names.join())].map((e) => {
+    const arrow = e.matches(".before") ? "before" : e.matches(".after") ? "after" : undefined;
+    range.selectNodeContents(e);
+    const r = (e.matches(".koi-picture, .letter") ? e : (e.querySelector("svg") ?? range)).getBoundingClientRect();
+    return { left: r.left, right: r.right, top: r.top, bottom: r.bottom, width: r.width, arrow };
+  });
+  if (names[0] === ".links > *" && !seen) delete root.dataset.links;
+  return texts
+    .filter((r) => r.width > 0)
+    .map((r) => ({ left: (r.left - page.left) / page.width, right: (r.right - page.left) / page.width, top: (r.top - page.top) / page.height, bottom: (r.bottom - page.top) / page.height, seen, arrow: r.arrow }));
+}
+
 /** Joins the page's real text and buttons to the pond behind them. */
 export async function openPage(root: HTMLElement, options: PageOptions = {}) {
   const canvas = root.querySelector("canvas") as HTMLCanvasElement;
-  const toggle = root.querySelector(".test-switch") as HTMLButtonElement;
+  const toggle = root.querySelector<HTMLButtonElement>(".test-switch");
   const line = (name: Line) => root.querySelector(`[data-line="${name}"]`) as HTMLElement;
   const choices = [...root.querySelectorAll<HTMLButtonElement>("[data-choice]")];
   const stop = new AbortController();
@@ -56,11 +94,11 @@ export async function openPage(root: HTMLElement, options: PageOptions = {}) {
   let byHand = false;
   const showMode = () => {
     document.documentElement.dataset.mode = mode;
-    toggle.textContent = mode === "night" ? "Day" : "Night";
+    if (toggle) toggle.textContent = mode === "night" ? "Day" : "Night";
     pond?.setMode(mode);
   };
   showMode();
-  toggle.addEventListener("click", () => {
+  toggle?.addEventListener("click", () => {
     byHand = true;
     mode = mode === "night" ? "day" : "night";
     showMode();
@@ -128,7 +166,9 @@ export async function openPage(root: HTMLElement, options: PageOptions = {}) {
       clearTimeout(patience);
       clearTimeout(unfold);
       unfold = later(delay, () => {
-        letters.write();
+        const gift = mail.gifts[0] ?? null;
+        letters.write(gift);
+        if (gift) mail.open(gift);
         letters.open(true);
         const choice = root.dataset.mood as Choice;
         if (root.dataset.links === undefined) quietLinks = later(LINKS_AFTER[choice], () => letters.links(true));
@@ -155,10 +195,12 @@ export async function openPage(root: HTMLElement, options: PageOptions = {}) {
     },
   };
   const water = () => (pond?.opening && root.dataset.words === "water" ? pond.opening : null);
+  const mail = new Mail(options.shared ?? false, seenQuotes);
   const leaving = leavingOn(root, {
     letters,
+    mail,
     water: () => (water() ? (pond?.leave ?? null) : null),
-    still: () => pond?.leave ?? null,
+    stay: (koi) => pond?.stay(koi),
     art,
     later,
     begin() {
@@ -219,14 +261,30 @@ export async function openPage(root: HTMLElement, options: PageOptions = {}) {
     else plain.again();
     line("question").focus({ preventScroll: true });
   }, { signal });
-  window.addEventListener("resize", () => letters.fit(), { signal });
+  window.addEventListener("resize", () => {
+    letters.fit();
+    clear();
+  }, { signal });
   document.addEventListener("keydown", (e) => {
     if (leaving.on) return;
     if (reading() && e.key === "Escape") return putAway();
     if (phase() === "arriving" && ["Enter", " ", "Escape"].includes(e.key) && !(e.target instanceof HTMLButtonElement)) skip();
   }, { signal });
 
+  const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const clear = () => pond?.keepClear(textsOn(root, !water()), leaving.kind);
+  const watch = new MutationObserver(() => {
+    clear();
+    // Looking may have changed what is being watched, but only for that moment.
+    watch.takeRecords();
+  });
+  watch.observe(root, { attributes: true, attributeFilter: ["data-phase", "data-links", "data-leave", "data-mood", "data-letter"] });
+  // Names of koi are longer and shorter.
+  watch.observe(root.querySelector(".koi-name") as HTMLElement, { childList: true });
+  root.querySelector(".koi-picture")?.addEventListener("load", clear, { signal });
+
   const close = () => {
+    watch.disconnect();
     stop.abort();
     clearInterval(clock);
     timers.forEach(clearTimeout);
@@ -234,7 +292,6 @@ export async function openPage(root: HTMLElement, options: PageOptions = {}) {
     pond = null;
   };
 
-  const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   const brief = options.brief ?? beenHere();
   let closed = false;
   signal.addEventListener("abort", () => (closed = true));
@@ -249,6 +306,8 @@ export async function openPage(root: HTMLElement, options: PageOptions = {}) {
     const [{ createPond }] = await Promise.all([
       // Three.js loads after the page itself, so the page never waits for it.
       import("./engine"),
+      // Who has been left, if the answer comes soon. The pond never waits long for it.
+      mail.begin(1200),
       styled(line("question")),
       styled(line("question").querySelector("em") as Element),
     ]);
@@ -258,7 +317,7 @@ export async function openPage(root: HTMLElement, options: PageOptions = {}) {
       still,
       seed: options.seed,
       art: options.art,
-      words: { root, brief, letters, onPhase: show },
+      words: { root, brief, letters, mail, onPhase: show },
     });
     pond = made;
     if (closed) {
@@ -266,6 +325,7 @@ export async function openPage(root: HTMLElement, options: PageOptions = {}) {
       return { close, pond: null };
     }
     pond.setMode(mode);
+    clear();
     if (!still) root.dataset.words = "water";
     if (!options.manual) pond.start();
     canvas.dataset.ready = "";

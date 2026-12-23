@@ -8,7 +8,8 @@
     "start": "next start",
     "typecheck": "tsc --noEmit",
     "preview": "node scripts/make-preview.mjs",
-    "test:swim": "node scripts/test-swim.mjs"
+    "test:swim": "node scripts/test-swim.mjs",
+    "test:pond": "node scripts/test-pond.mjs"
   },
   "dependencies": {
     "next": "16.5.3",

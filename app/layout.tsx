@@ -1,9 +1,15 @@
 import type { Metadata, Viewport } from "next";
 import "./globals.css";
 
+const title = "Fish Pond";
+const description = "A kind little community space. On a good day you leave a fish. On a bad day a fish finds you.";
+
+// The icon and the sharing image are the picture files beside this one.
 export const metadata: Metadata = {
-  title: "Fish Pond",
-  description: "A calm koi pond. On a good day you leave a fish. On a bad day a fish finds you.",
+  title,
+  description,
+  openGraph: { title, description, siteName: title, type: "website" },
+  twitter: { card: "summary_large_image", title, description },
 };
 
 export const viewport: Viewport = {

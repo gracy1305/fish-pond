@@ -1,6 +1,7 @@
 import { Mesh, PlaneGeometry, ShaderMaterial, Vector2, Vector4, type IUniform, type Texture } from "three";
 import { overlay, shading } from "./koi";
 import { clamp, drift, type Random } from "./random";
+import { inside, Shy, wider, type Clearing, type Keep } from "./keep";
 import { TAP_LIFE, tapReach, waterChunk } from "./water";
 
 type Kind = "pad" | "lotus" | "petal";
@@ -56,9 +57,21 @@ export const PIECES: Piece[] = [
   ]),
   { art: "petal-1", kind: "petal", size: 0.44, turn: 1.2, at: [-0.62, 0.45] },
   { art: "petal-2", kind: "petal", size: 0.41, turn: -0.7, at: [0.62, -0.42] },
-  { art: "petal-3", kind: "petal", size: 0.38, turn: 2.6, at: [0.22, -0.84] },
-  { art: "petal-4", kind: "petal", size: 0.42, turn: 0.4, at: [-0.16, 0.82], only: "wide" },
 ];
+
+/** Where a corner piece rests, and how large everything is, in a pond of this shape. */
+const sizeIn = (halfWidth: number, halfHeight: number) => clamp(Math.min(halfWidth, halfHeight * 1.2) / 5.6, 0.74, 1);
+const isIn = ({ only }: Piece, halfWidth: number, halfHeight: number) => !only || only === (halfWidth > halfHeight ? "wide" : "tall");
+const restingAt = ({ corner, at }: Piece, halfWidth: number, halfHeight: number, scale: number) => ({
+  x: corner ? corner[0] * (halfWidth - at[0] * scale) : at[0] * halfWidth,
+  y: corner ? corner[1] * (halfHeight - at[1] * scale) : at[1] * halfHeight,
+});
+
+/** The lily pads a koi can slip under. */
+export const padsIn = (halfWidth: number, halfHeight: number) =>
+  PIECES.filter((p) => p.kind === "pad" && isIn(p, halfWidth, halfHeight))
+    .map((p) => ({ ...restingAt(p, halfWidth, halfHeight, sizeIn(halfWidth, halfHeight)), size: p.size }))
+    .filter((p) => Math.abs(p.x) < halfWidth - 0.5 && Math.abs(p.y) < halfHeight - 0.4);
 
 /** The picture's clear border, so a size means the visible piece. */
 export const BORDER = 1 / 0.84;
@@ -94,6 +107,8 @@ export class Floating {
   private wanderX: (t: number) => number;
   private wanderY: (t: number) => number;
   private wanderTurn: (t: number) => number;
+  private shy = new Shy();
+  private shown = 1;
   private own: Record<string, IUniform>;
 
   constructor(
@@ -131,24 +146,28 @@ export class Floating {
     this.shade.frustumCulled = this.body.frustumCulled = false;
   }
 
-  get middle() {
-    return { x: this.homeX, y: this.homeY };
+  place(halfWidth: number, halfHeight: number) {
+    this.shade.visible = this.body.visible = isIn(this.piece, halfWidth, halfHeight);
+    this.scale = sizeIn(halfWidth, halfHeight);
+    ({ x: this.homeX, y: this.homeY } = restingAt(this.piece, halfWidth, halfHeight, this.scale));
   }
 
-  place(halfWidth: number, halfHeight: number, scale: number) {
-    const { corner, at, only } = this.piece;
-    this.shade.visible = this.body.visible = !only || only === (halfWidth > halfHeight ? "wide" : "tall");
-    this.scale = scale;
-    this.homeX = corner ? corner[0] * (halfWidth - at[0] * scale) : at[0] * halfWidth;
-    this.homeY = corner ? corner[1] * (halfHeight - at[1] * scale) : at[1] * halfHeight;
-  }
-
-  update(dt: number, t: number, rings: Ring[]) {
+  /** Petals drift out of the way of words, and of water that is needed. */
+  update(dt: number, t: number, rings: Ring[], keep?: Keep, also: Clearing | null = null) {
     const petal = this.piece.kind === "petal";
     this.angle += this.spin * dt;
     const roam = petal ? 0.55 : 0.09;
     this.x = this.homeX + this.wanderX(t) * roam * this.scale;
     this.y = this.homeY + this.wanderY(t) * roam * this.scale;
+    if (petal && keep) ({ x: this.x, y: this.y } = this.shy.from({ x: this.x, y: this.y }, this.piece.size * 0.6, keep, also, dt));
+    if (petal) this.own.uShown.value = this.shy.shown;
+    else if (this.piece.kind === "lotus" && keep) {
+      // A flower keeps its place, but not on top of a word.
+      const size = this.piece.size * 0.32 * this.scale;
+      const over = keep.texts.some((t) => inside(wider(t, size), this.x, this.y) > 0);
+      this.shown = clamp(this.shown + (over ? -dt : dt) / 1.4, 0, 1);
+      this.own.uShown.value = this.shown;
+    }
 
     // A damped rocking, pushed by whatever ripple is passing underneath.
     let pushX = 0;

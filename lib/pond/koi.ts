@@ -131,7 +131,8 @@ export class KoiView {
   }
 
   /** Look like another koi. */
-  wear(skin: Texture, shadow: Texture) {
+  wear(skin: Texture, shadow: Texture, mirror = false) {
+    this.own.uMirror.value = mirror ? -1 : 1;
     (this.body.material as ShaderMaterial).uniforms.uSkin.value = skin;
     (this.shade.material as ShaderMaterial).uniforms.uShadow.value = shadow;
   }
@@ -144,9 +145,10 @@ export class KoiView {
     this.own.uFinBeat.value = s.finBeat;
     this.own.uStroke.value = 0.2 + 0.8 * s.effort;
     this.own.uPace.value = clamp(s.speed / (1.05 * s.pace), 0, 1.5);
-    this.own.uSunk.value = s.sunk;
+    const sunk = Math.max(s.sunk, s.dive);
+    this.own.uSunk.value = sunk;
     this.own.uShown.value = s.shown;
-    this.shade.visible = this.body.visible = s.sunk < 0.995 && s.shown > 0.005;
+    this.shade.visible = this.body.visible = sunk < 0.995 && s.shown > 0.005;
     this.own.uLean.value = clamp(s.turning * 1.6, -0.5, 0.5);
   }
 

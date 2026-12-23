@@ -8,7 +8,7 @@ export default function Pond() {
 
   useEffect(() => {
     if (!root.current) return;
-    const page = openPage(root.current);
+    const page = openPage(root.current, { shared: true });
     return () => void page.then(({ close }) => close());
   }, []);
 
@@ -27,6 +27,7 @@ export default function Pond() {
           <blockquote></blockquote>
           <p className="author"></p>
           <p className="title"><cite></cite></p>
+          <p className="from"></p>
         </article>
         <div className="buds" role="group" aria-label="Letters in lotus buds">
           <button type="button" aria-label="Open the letter in the first bud" hidden></button>
@@ -51,7 +52,8 @@ export default function Pond() {
         </div>
         <p className="found" role="status" tabIndex={-1}></p>
       </div>
-      <button type="button" className="test-switch">Day</button>
+      {/* Day or night by hand, only while building. The public site follows the clock. */}
+      {process.env.NODE_ENV !== "production" && <button type="button" className="test-switch">Day</button>}
     </div>
   );
 }
