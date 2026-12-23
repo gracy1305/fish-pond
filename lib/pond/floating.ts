@@ -228,8 +228,8 @@ export const floatingFragment = /* glsl */ `
     float sun = lightAt(vPond).z;
     vec3 pad = mix(mix(vec3(0.22, 0.31, 0.29), vec3(0.40, 0.43, 0.32), sun), mix(vec3(0.58, 0.70, 0.62), vec3(1.0, 0.99, 0.88), sun), uDay);
     vec3 bloom = mix(mix(vec3(0.40, 0.38, 0.44), vec3(0.56, 0.50, 0.48), sun), mix(vec3(0.80, 0.80, 0.84), vec3(1.0, 0.97, 0.94), sun), uDay);
-    vec3 tone = (uTone > 2.5 ? paperLight(sun) : moodLight(uTone < 0.5 ? pad : uTone > 2.1 ? min(bloom * 1.3, vec3(1.0)) : bloom)) * (1.0 + 0.55 * vLean + 0.16 * dot(ripples(vPond).xy, vec2(-0.6, 0.8)));
-    gl_FragColor = vec4(min(art.rgb * tone, vec3(art.a)), art.a) * uShown;
+    vec3 tone = (uTone > 2.5 ? vec3(1.0) : moodLight(uTone < 0.5 ? pad : uTone > 2.1 ? min(bloom * 1.3, vec3(1.0)) : bloom)) * (1.0 + 0.55 * vLean + 0.16 * dot(ripples(vPond).xy, vec2(-0.6, 0.8)));
+    gl_FragColor = vec4(min((uTone > 2.5 ? paperIn(art.rgb, sun) : art.rgb) * tone, vec3(art.a)), art.a) * uShown;
   }
 `;
 

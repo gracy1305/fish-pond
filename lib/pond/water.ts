@@ -32,10 +32,11 @@ export const waterChunk = /* glsl */ `
     return c * (1.0 + vec3(0.17, 0.10, 0.04) * up);
   }
 
-  // Paper keeps its cream by day and is easy on the eyes at night.
-  vec3 paperLight(float sun) {
+  // Paper keeps its cream by day. By moonlight most of the brown goes out of it.
+  vec3 paperIn(vec3 paper, float sun) {
     float low = max(-uMood, 0.0);
-    return mix(vec3(0.865, 0.835, 0.775) + 0.05 * sun, vec3(0.985, 0.98, 0.965) + 0.02 * sun, uDay) * (1.0 - 0.07 * low);
+    vec3 moon = mix(paper, dot(paper, vec3(0.35, 0.5, 0.15)) * vec3(1.0, 0.985, 0.915), 0.7) * (vec3(0.93, 0.935, 0.925) + 0.04 * sun);
+    return mix(moon, paper * (vec3(0.985, 0.98, 0.965) + 0.02 * sun), uDay) * (1.0 - 0.06 * low);
   }
 
   // Each from 0 to about 1. x: the thin lines of the web of light, y: the soft glow around

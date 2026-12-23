@@ -3,7 +3,7 @@
 A calm, full-screen koi pond on the web, and a kind little community space.
 On a good day you leave a fish. On a bad day a fish finds you.
 
-**Status:** plan approved 22 December 2026. Steps 1 to 9, the look and the opening question (step 11) are approved. Every answer now brings a letter in a lotus (steps 12 to 14), waiting for approval. Next is "leave a koi for someone". Still open from step 10: speed on a real phone. The long swim test passes on every screen size. All art is final, in `art/cutouts` (originals in `art/originals`).
+**Status:** plan approved 22 December 2026. Steps 1 to 9, the look and the opening question (step 11) are approved. Every answer brings a letter in a lotus (steps 12 to 14, approved 23 December 2026). "Leave a koi for someone" is built and waiting for approval. For now it is saved **on this device only**; the shared pond (steps 16 to 18) is next. Still open from step 10: speed on a real phone. The long swim test passes on every screen size. All art is final, in `art/cutouts` (originals in `art/originals`).
 
 ## 1. What the visitor sees
 
@@ -11,13 +11,21 @@ The page opens on the pond, koi already swimming, with one question: **"How's to
 
 | Answer | What happens |
 |---|---|
-| **Heavy** | The water dims a little and slows. One koi swims up with a lotus bud, it opens, and a letter unfolds. Nothing is asked of the visitor. After about 10 seconds, two quiet links: "another one" and "if it's more than a bad day" (findahelpline.com). |
-| **Okay** | The pond carries on. A few koi have a small bud beside them. Tap one to open its letter, tap anywhere to close it. |
-| **Good** | The light warms and a few petals drift in. The Kohaku brings a half-open lotus with a letter. Then a quiet "another one". Next to build: leave a koi for someone. |
+| **Heavy** | The water dims a little and slows. One koi swims up with a lotus bud, it opens, and a letter unfolds. Nothing is asked of the visitor. About 10 seconds from choosing to readable. Later, two quiet links: "another one" and "if it's more than a bad day" (findahelpline.com). |
+| **Okay** | The pond carries on. A few koi have a small bud beside them. Tap one to open its letter, tap anywhere to close it. After reading: "another one" and "leave a koi for someone". |
+| **Good** | The light warms and a few petals drift in. The Kohaku brings a half-open lotus with a letter. About 8 seconds from choosing to readable. After reading: "another one" and "leave a koi for someone". |
+
+**Leave a koi for someone.** Only on okay and good days, never on a heavy one, so nothing is asked of them.
+
+1. **Choose a koi.** The letter folds away and the middle clears. One koi swims in place, large, with its name below. Swipe, arrow keys or two quiet arrows bring the next of the ten. "this one".
+2. **Choose a letter.** A sheet floats up beside the koi. Swipe or arrows change the quote. "send this one".
+3. **Let it go.** The letter folds, a petal seals it, a lotus closes around it, and the koi carries the bud once round and away under the lily pads. "someone will find it."
+
+"never mind" is always there. No typing, names, numbers or accounts. The koi stays in the pond for the rest of the visit; the latest two stay if someone leaves more. This browser keeps which koi and which quote, nothing else, and sends it nowhere yet.
 
 **Not in version one:** drawing, free typing, accounts, comments, likes, visitor counts.
 
-**Words:** the letters hold 14 short quotes, one shared set for every mood, in `lib/pond/quotes.ts`. They are used word for word with their credits, and none repeats until all have been shown. This browser remembers which ones it has shown, never an answer.
+**Words:** the letters hold 14 short quotes, one shared set for every mood, in `lib/pond/quotes.ts`. They are used word for word with their credits, and none repeats until all have been shown. This browser remembers which ones it has shown, never an answer. The Emerson line is confirmed: a letter to his daughter Ellen, April 8, 1854.
 
 ## 2. Look
 
@@ -55,7 +63,7 @@ Prices are live Higgsfield quotes from 22 December 2026. Both shapes used here (
 | 16 | Pebble floor | 16:9 | **full picture** | 2 |
 | | **Total, 16 images** | | | **32** |
 
-The balance started at 160 credits. The first Kohaku (2) was not kept. The approved Kohaku (2) and the other five koi (10) brought the balance to 146. Redoing the Showa and Ogon (4) brought it to 142. The ten pond pieces (20) brought it to 122. Redoing the half-open lotus (2) brought it to 120. Eight more plants (16), five lily pads and three lotuses, leave **104**. The letters needed three more (6): a tall sheet, a wide sheet and a small folded letter, which leaves **98**. The spiky pink lotus (`lotus-rosette`) is kept in `art/` but not used on the site.
+The balance started at 160 credits. The first Kohaku (2) was not kept. The approved Kohaku (2) and the other five koi (10) brought the balance to 146. Redoing the Showa and Ogon (4) brought it to 142. The ten pond pieces (20) brought it to 122. Redoing the half-open lotus (2) brought it to 120. Eight more plants (16), five lily pads and three lotuses, leave **104**. The letters needed three more (6): a tall sheet, a wide sheet and a small folded letter, which leaves **98**. The spiky pink lotus (`lotus-rosette`) is kept in `art/` but not used on the site. Four more koi (8), Tancho, Platinum, Hi Utsuri and Shusui, leave **90**.
 
 - **Redos cost 2 credits each**, and I ask before every one.
 - **The pebble floor needs no cutout.** It fills the whole screen.
@@ -81,7 +89,7 @@ One set of art covers night and day. The water shader changes the colour.
 
 - **Next.js** with TypeScript. The question, notes and buttons are ordinary page text, so they load first and work with screen readers.
 - **Three.js** for the WebGL pond, loaded after the first text appears.
-- **Koi:** each image sits on a flexible strip, and a wave runs from head to tail. They gather gently toward the cursor and scatter when tapped. The six images are reused at different sizes and speeds to fill the pond.
+- **Koi:** each image sits on a flexible strip, and a wave runs from head to tail. They gather gently toward the cursor and scatter when tapped. The ten images fill the pond at different sizes and speeds. Markings are never altered; a picture used twice is only mirrored.
 - **On touch screens** there is no cursor, so koi gather toward a resting finger.
 - **Letters:** the sheet is drawn on the water, so ripples bend it, but its words are ordinary page text for screen readers. Escape or a tap closes it.
 - **Reduced motion:** a still pond with soft fades. No scattering, ripples or drifting camera. Every note can still be reached.
@@ -105,7 +113,7 @@ Each step is one small commit. I stop at every **CHECK** for your OK.
 5. Set up an empty Next.js site that runs and builds.
 6. Water: pebble floor, gentle movement, and night and day colours.
 7. One Kohaku that bends as it swims. **CHECK, with movement to watch: does it feel alive and calm?**
-8. All six kinds of koi, with gathering and scattering. Now 7 on phones, 10 on laptops and 12 on large monitors, about 20% smaller, with a few young ones. Only one Showa and one Ogon at a time. **CHECK, with movement to watch** Approved 22 December 2026.
+8. All ten kinds of koi (six at first), with gathering and scattering. Now 7 on phones, 10 on laptops and 12 on large monitors, about 20% smaller, with a few young ones. Only one Showa and one Ogon at a time. **CHECK, with movement to watch** Approved 22 December 2026.
 9. Lily pads, lotuses, petals and soft shadows. By day, tone the lotuses down so the koi stay the brightest thing in the pond.
 10. Test on phone sizes, then tune speed, reduced motion and the no-WebGL version. **CHECK, with movement to watch**
 
@@ -116,11 +124,11 @@ Each step is one small commit. I stop at every **CHECK** for your OK.
 11. The opening question, in Instrument Serif. "How's" is ivory; "today?" is italic in the colours of the Kohaku; the apostrophe is a lotus petal. **Approved 22 December 2026**
     - The Kohaku is already near the middle. The words surface as it swims past, and its orange washes into "today?". Readable by 4 seconds, choices by 5, sooner for returning visitors. The browser remembers only that they have been here.
     - Koi swim around the words. A tap hurries the arrival.
-    - When someone answers, the ripple turns ten letters into ten small versions of our real koi: four Kohaku, three Sanke, a Showa, a Bekko and an Ogon. Each leaves its own way, under the lily pads or into deep water. The petal floats away.
+    - When someone answers, the ripple turns ten letters into ten small versions of our real koi: three Kohaku, two Sanke, two Tancho, a Showa, a Bekko and an Ogon. They scatter all round, each its own way, under the lily pads or into deep water. The petal floats away.
     - If nobody answers for about 20 seconds, the question sinks, with no koi. The small question at the bottom brings it back. After an answer it returns about a minute after the last letter is put away.
-12. Okay: a few koi with a bud beside them, each with a letter. **Built, waiting for approval**
-13. Heavy: dim, slow, one koi arrives with a letter and stays, plus the support link. **Built, waiting for approval**
-14. Good: warm light, the Kohaku brings a letter. **Built, waiting for approval.** Then: leave a koi for someone, saved on this device only for now.
+12. Okay: a few koi with a bud beside them, each with a letter. **Approved 23 December 2026**
+13. Heavy: dim, slow, one koi arrives with a letter and stays, plus the support link. **Approved 23 December 2026**
+14. Good: warm light, the Kohaku brings a letter. **Approved 23 December 2026.** Then: leave a koi for someone, saved on this device only for now. **Built, waiting for approval**
 15. Check keyboard, screen reader and contrast. **CHECK**
 
 **D. Sharing, last**

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Fish Pond preview</title>
-<meta name="claude:search" content="A calm koi pond seen from above, drawn live. Several koi swim slowly over stones deep in clear water, under lily pads and lotus flowers. They drift toward the cursor and dart from a tap. A question, How’s today?, rises from the water as one koi swims past, with three answers: heavy, okay and good. Choosing one turns the letters into small koi, and a koi brings a lotus with a letter inside: a short quote on handmade paper. A small switch changes the water between night and day.">
+<meta name="claude:search" content="A calm koi pond seen from above, drawn live. Several koi swim slowly over stones deep in clear water, under lily pads and lotus flowers. They drift toward the cursor and dart from a tap. A question, How’s today?, rises from the water as one koi swims past, with three answers: heavy, okay and good. Choosing one turns the letters into small koi, and a koi brings a lotus with a letter inside: a short quote on handmade paper. After a good or okay day you can leave a koi for someone: choose one of ten koi and a letter, and it swims away with them. A small switch changes the water between night and day.">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <style>
 SITE_CSS
@@ -34,9 +34,20 @@ SITE_CSS
       <div class="links">
         <button type="button" class="open-one">open a letter</button>
         <button type="button" class="another">another one</button>
+        <button type="button" class="leave-one">leave a koi for someone</button>
         <a class="help" href="https://findahelpline.com" target="_blank" rel="noopener noreferrer">if it’s more than a bad day</a>
       </div>
       <button type="button" class="put-away">put the letter away</button>
+      <div class="leaving" role="group" aria-label="Leave a koi for someone">
+        <img class="koi-picture" alt="">
+        <button type="button" class="turn before"><svg viewBox="0 0 24 48" aria-hidden="true"><path d="M18 6 7 24l11 18" /></svg></button>
+        <p class="koi-name" id="koi-name" aria-live="polite"></p>
+        <button type="button" class="turn after"><svg viewBox="0 0 24 48" aria-hidden="true"><path d="m6 6 11 18L6 42" /></svg></button>
+        <button type="button" class="this-one" aria-describedby="koi-name">this one</button>
+        <button type="button" class="send-one">send this one</button>
+        <button type="button" class="never-mind">never mind</button>
+      </div>
+      <p class="found" role="status" tabindex="-1"></p>
   </div>
   <button type="button" class="test-switch">Day</button>
 </div>

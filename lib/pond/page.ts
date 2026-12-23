@@ -1,6 +1,7 @@
 import type { Mode, Pond } from "./engine";
 import { PATIENCE, RETURN, type Phase } from "./opening";
 import { lettersOn } from "./letters";
+import { leavingOn } from "./leaving";
 import { LINKS_AFTER } from "./post";
 import type { Choice, Line } from "./words";
 
@@ -86,9 +87,9 @@ export async function openPage(root: HTMLElement, options: PageOptions = {}) {
     ...page,
     open(on) {
       page.open(on);
-      if (!byKeys) return;
+      if (!byKeys || leaving.on) return;
       if (on) find(".put-away").focus({ preventScroll: true });
-      else later(2.3, () => root.querySelector<HTMLElement>(root.dataset.mood === "okay" ? (water() ? ".buds button:not([hidden])" : ".open-one") : ".another")?.focus({ preventScroll: true }));
+      else later(2.3, () => !leaving.on && root.querySelector<HTMLElement>(root.dataset.mood === "okay" ? (water() ? ".buds button:not([hidden])" : ".open-one") : ".another")?.focus({ preventScroll: true }));
     },
   };
   root.addEventListener("click", (e) => (byKeys = e.detail === 0 && e.target instanceof HTMLButtonElement), { signal, capture: true });
@@ -120,12 +121,8 @@ export async function openPage(root: HTMLElement, options: PageOptions = {}) {
       letters.mood(choice);
       letters.links(false);
       pond?.setMood({ heavy: -1, okay: 0, good: 1 }[choice]);
-      if (choice === "okay") {
-        plain.rest();
-        return;
-      }
+      if (choice === "okay") return plain.rest();
       plain.letter(choice === "heavy" ? 2 : 1.2);
-      quietLinks = later(LINKS_AFTER[choice] + 2, () => letters.links(true));
     },
     letter(delay: number) {
       clearTimeout(patience);
@@ -133,6 +130,8 @@ export async function openPage(root: HTMLElement, options: PageOptions = {}) {
       unfold = later(delay, () => {
         letters.write();
         letters.open(true);
+        const choice = root.dataset.mood as Choice;
+        if (root.dataset.links === undefined) quietLinks = later(LINKS_AFTER[choice], () => letters.links(true));
       });
     },
     close() {
@@ -156,6 +155,28 @@ export async function openPage(root: HTMLElement, options: PageOptions = {}) {
     },
   };
   const water = () => (pond?.opening && root.dataset.words === "water" ? pond.opening : null);
+  const leaving = leavingOn(root, {
+    letters,
+    water: () => (water() ? (pond?.leave ?? null) : null),
+    still: () => pond?.leave ?? null,
+    art,
+    later,
+    begin() {
+      // With moving water, the pond does this itself.
+      if (water()) return;
+      clearTimeout(patience);
+      clearTimeout(unfold);
+      letters.open(false);
+      letters.links(false);
+    },
+    end() {
+      if (water()) return;
+      letters.links(true);
+      plain.rest();
+    },
+    byKeys: () => byKeys,
+    signal,
+  });
   const skip = () => (water() ? water()?.skip() : plain.skip());
 
   for (const button of choices) {
@@ -198,7 +219,9 @@ export async function openPage(root: HTMLElement, options: PageOptions = {}) {
     else plain.again();
     line("question").focus({ preventScroll: true });
   }, { signal });
+  window.addEventListener("resize", () => letters.fit(), { signal });
   document.addEventListener("keydown", (e) => {
+    if (leaving.on) return;
     if (reading() && e.key === "Escape") return putAway();
     if (phase() === "arriving" && ["Enter", " ", "Escape"].includes(e.key) && !(e.target instanceof HTMLButtonElement)) skip();
   }, { signal });
@@ -217,7 +240,7 @@ export async function openPage(root: HTMLElement, options: PageOptions = {}) {
   signal.addEventListener("abort", () => (closed = true));
   // A tap on the water skips the wait here too; with moving water the pond handles its own taps.
   root.addEventListener("click", (e) => {
-    if (water() || e.target instanceof HTMLButtonElement || e.target instanceof HTMLAnchorElement) return;
+    if (water() || leaving.on || e.target instanceof HTMLButtonElement || e.target instanceof HTMLAnchorElement) return;
     if (reading()) plain.close();
     else plain.skip();
   }, { signal });

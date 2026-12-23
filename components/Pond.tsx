@@ -36,9 +36,20 @@ export default function Pond() {
         <div className="links">
           <button type="button" className="open-one">open a letter</button>
           <button type="button" className="another">another one</button>
+          <button type="button" className="leave-one">leave a koi for someone</button>
           <a className="help" href="https://findahelpline.com" target="_blank" rel="noopener noreferrer">if it’s more than a bad day</a>
         </div>
         <button type="button" className="put-away">put the letter away</button>
+        <div className="leaving" role="group" aria-label="Leave a koi for someone">
+          <img className="koi-picture" alt="" />
+          <button type="button" className="turn before"><svg viewBox="0 0 24 48" aria-hidden="true"><path d="M18 6 7 24l11 18" /></svg></button>
+          <p className="koi-name" id="koi-name" aria-live="polite"></p>
+          <button type="button" className="turn after"><svg viewBox="0 0 24 48" aria-hidden="true"><path d="m6 6 11 18L6 42" /></svg></button>
+          <button type="button" className="this-one" aria-describedby="koi-name">this one</button>
+          <button type="button" className="send-one">send this one</button>
+          <button type="button" className="never-mind">never mind</button>
+        </div>
+        <p className="found" role="status" tabIndex={-1}></p>
       </div>
       <button type="button" className="test-switch">Day</button>
     </div>

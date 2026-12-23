@@ -21,6 +21,8 @@ import { FISH, roomFor, School } from "./school";
 import { Light } from "./light";
 import { Shoal, SMALL } from "./shoal";
 import { Opening, type Phase } from "./opening";
+import { KINDS } from "./kinds";
+import { Leave } from "./leave";
 import type { Letters } from "./letters";
 import { Post } from "./post";
 import { Sheet } from "./sheet";
@@ -53,6 +55,8 @@ export type Pond = {
   advance(seconds: number, draw?: boolean): void;
   /** The question, when there is one. */
   opening: Opening | null;
+  /** Leaving a koi for someone. */
+  leave: Leave | null;
   dispose(): void;
 };
 
@@ -97,6 +101,24 @@ export async function createPond(canvas: HTMLCanvasElement, options: PondOptions
     throw error;
   }
   const picture = (name: string) => textures.get(name) as Texture;
+  let disposed = false;
+  /** The other koi someone may leave come later, so they never hold up the pond. */
+  const loadRest = async () => {
+    for (const { art: name } of KINDS) {
+      if (textures.has(name) || disposed) continue;
+      const once = () => Promise.all([load(`${name}-shadow`, false), load(name, true)]);
+      // A dropped connection gets a second and a third try.
+      for (const pause of [0, 3, 12]) {
+        await new Promise((next) => setTimeout(next, pause * 1000));
+        if (disposed || (await once().then(() => true, () => false))) break;
+      }
+      for (const n of [`${name}-shadow`, name]) {
+        const texture = textures.get(n);
+        if (disposed) texture?.dispose();
+        else if (texture) renderer.initTexture(texture);
+      }
+    }
+  };
   const floor = picture("floor");
   floor.wrapS = floor.wrapT = MirroredRepeatWrapping;
 
@@ -174,19 +196,22 @@ export async function createPond(canvas: HTMLCanvasElement, options: PondOptions
   const words = options.words && new Words(options.words.root, canvas, picture("petal-4").image as HTMLImageElement, scene, shared);
   // The letters become these when someone answers.
   const shoal = words && new Shoal();
-  const smallStrip = koiStrip(4, 10);
+  const smallStrip = koiStrip(2, 14);
   const smallViews = (shoal?.koi ?? []).map((k, i) => {
     const view = new KoiView(k, smallStrip, picture(SMALL[i].art), picture(`${SMALL[i].art}-shadow`), shared, { ...SMALL[i], order: -10 + i * 0.1, tint: shoal!.tints[i] });
     scene.add(view.shade, view.body);
     return view;
   });
-  const pads = () => floats.filter((f) => f.piece.kind === "pad" && f.body.visible).map((f) => f.middle).filter((p) => Math.abs(p.x) < half.x - 0.5 && Math.abs(p.y) < half.y - 0.4);
+  const pads = () => floats.filter((f) => f.piece.kind === "pad" && f.body.visible).map((f) => ({ ...f.middle, size: f.piece.size })).filter((p) => Math.abs(p.x) < half.x - 0.5 && Math.abs(p.y) < half.y - 0.4);
   const letters = options.words?.letters;
+  const envelope = new PlaneGeometry(1, 0.777);
+  const letterSheet = letters && new Sheet(scene, canvas, letters.sheet, { wide: picture("paper-wide"), tall: picture("paper-tall") }, shared);
   const post =
     letters
-      ? new Post(school, new Sheet(scene, canvas, letters.sheet, { wide: picture("paper-wide"), tall: picture("paper-tall") }, shared), letters, pads, scene, picture, shared, square, new PlaneGeometry(1, 0.777))
+      ? new Post(school, letterSheet!, letters, pads, scene, picture, shared, square, envelope)
       : null;
-  if (post && options.seed !== undefined) post.seed = options.seed;
+  const leave = post && new Leave(school, letterSheet!, letters!, post, pads, (name) => textures.get(name), scene, strip, shared, square, envelope);
+  if (post && options.seed !== undefined) post.seed = leave!.seed = options.seed;
   const opening = words && shoal && post ? new Opening(school, words, shoal, post, pads, options.still ? () => {} : options.words!.onPhase, ripple) : null;
   let moodGoal = 0;
   let frame = 0;
@@ -227,6 +252,7 @@ export async function createPond(canvas: HTMLCanvasElement, options: PondOptions
   function draw() {
     views.forEach((v) => v.sync());
     if (shoal) smallViews.forEach((v) => (shoal.out ? v.sync() : v.hide()));
+    leave?.draw();
     light.draw(camera, rings, opening?.rings);
     renderer.render(scene, camera);
   }
@@ -250,6 +276,7 @@ export async function createPond(canvas: HTMLCanvasElement, options: PondOptions
     light.resize(halfW, halfH, small);
     if (shoal) shoal.scale = clamp(halfW / 5.3, 0.8, 1);
     post?.resize(halfW, halfH);
+    leave?.resize(halfW, halfH);
     opening?.resize(halfW, halfH);
     floats.forEach((f) => {
       f.place(halfW, halfH, clamp(Math.min(halfW, halfH * 1.2) / 5.6, 0.74, 1));
@@ -290,6 +317,7 @@ export async function createPond(canvas: HTMLCanvasElement, options: PondOptions
     if (warm) {
       opening?.update(dt);
       post?.update(dt);
+      leave?.update(dt);
     }
     for (const item of floats) item.update(dt, shared.uTime.value, rings);
   }
@@ -315,6 +343,8 @@ export async function createPond(canvas: HTMLCanvasElement, options: PondOptions
     ripple(at.x, at.y);
     // While the question is on its way, a tap only hurries it.
     if (opening?.arriving) opening.skip();
+    else if (leave?.active) return;
+    else if (post?.coming) post.hurry();
     else if (post?.readable) post.close();
     else school.startle(at.x, at.y);
   }
@@ -329,7 +359,7 @@ export async function createPond(canvas: HTMLCanvasElement, options: PondOptions
     const at = share(e);
     school.visitor = inPond(at.x, at.y);
   };
-  const leave = () => {
+  const depart = () => {
     school.visitor = null;
   };
   const onDown = (e: PointerEvent) => {
@@ -351,12 +381,12 @@ export async function createPond(canvas: HTMLCanvasElement, options: PondOptions
       tap(at.x, at.y);
     }
     press = null;
-    if (e.pointerType !== "mouse") leave();
+    if (e.pointerType !== "mouse") depart();
   };
   const onCancel = () => {
     if (press) clearTimeout(press.timer);
     press = null;
-    leave();
+    depart();
   };
   const listeners = new AbortController();
   const { signal } = listeners;
@@ -379,6 +409,10 @@ export async function createPond(canvas: HTMLCanvasElement, options: PondOptions
   warm = true;
   // Ready before they are needed, so nothing stutters when someone answers.
   renderer.compile(scene, camera);
+  if (leave) {
+    leave.redraw = draw;
+    void loadRest();
+  }
   opening?.begin();
 
   return {
@@ -408,12 +442,14 @@ export async function createPond(canvas: HTMLCanvasElement, options: PondOptions
     },
     tap,
     opening,
+    leave,
     advance(seconds, andDraw = true) {
       const steps = Math.round(seconds / STEP);
       for (let i = 0; i < steps; i++) tick(STEP);
       if (andDraw) draw();
     },
     dispose() {
+      disposed = true;
       running = false;
       cancelAnimationFrame(frame);
       if (press) clearTimeout(press.timer);
@@ -423,8 +459,9 @@ export async function createPond(canvas: HTMLCanvasElement, options: PondOptions
       light.dispose();
       words?.dispose();
       post?.dispose();
+      leave?.dispose();
       floats.forEach((f) => f.dispose());
-      [strip, smallStrip, sheet, square, water, surface].forEach((x) => x.dispose());
+      [strip, smallStrip, sheet, square, envelope, water, surface].forEach((x) => x.dispose());
       textures.forEach((t) => t.dispose());
       renderer.dispose();
     },

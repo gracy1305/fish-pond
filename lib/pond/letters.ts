@@ -12,6 +12,10 @@ export type Letters = {
   readonly sheet: HTMLElement;
   /** Put the next quote on the sheet, not yet to be seen. */
   write(): void;
+  /** Put this one on it. */
+  put(quote: Quote): void;
+  /** Make the sheet only as large as its words need. */
+  fit(): void;
   open(open: boolean): void;
   links(shown: boolean): void;
   buds(places: BudPlace[]): void;
@@ -53,13 +57,26 @@ export function lettersOn(root: HTMLElement): Letters {
   const find = (name: string) => root.querySelector(name) as HTMLElement;
   const sheet = find(".letter");
   const buttons = [...root.querySelectorAll<HTMLElement>(".buds button")];
+  const fit = () => {
+    const [first, last] = [sheet.firstElementChild, sheet.lastElementChild] as HTMLElement[];
+    for (let size = 0.66; size <= 1.001; size += 0.02) {
+      sheet.style.setProperty("--fit", String(Math.min(size, 1).toFixed(2)));
+      const tall = last.offsetTop + last.offsetHeight - first.offsetTop;
+      const oneLine = last.offsetHeight < 1.7 * parseFloat(getComputedStyle(last).fontSize);
+      if (oneLine && tall < sheet.offsetHeight * (sheet.offsetWidth > sheet.offsetHeight ? 0.7 : 0.72) && first.scrollWidth <= first.clientWidth) break;
+    }
+  };
   return {
     sheet,
+    fit,
     write() {
-      const { words, author, title } = nextQuote();
+      this.put(nextQuote());
+    },
+    put({ words, author, title }) {
       find(".letter blockquote").textContent = `“${curved(words)}”`;
       find(".letter .author").textContent = author;
       find(".letter cite").textContent = curved(title);
+      fit();
     },
     open(open) {
       if (open) root.dataset.letter = "open";

@@ -148,12 +148,14 @@ body {
   text-underline-offset: 0.25em;
 }
 
-/* The letter: wide on wide screens, tall on tall ones, and about half the pond. */
+/* The letter: wide on wide screens, tall on tall ones, and only as large as its words need.
+   The page sets --fit; the words keep their size. */
 .letter {
-  --wide: min(65vw, 109vh);
+  --full: min(52.9vw, 88.7vh);
+  --wide: calc(var(--full) * var(--fit, 1));
   position: absolute;
   top: 47%;
-  left: calc(50% + 4.4vw);
+  left: calc(50% + 2.4vw);
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -163,7 +165,7 @@ body {
   padding: 0 calc(var(--wide) * 0.13) calc(var(--wide) * 0.01);
   background: var(--paper-wide) center / 100% 100% no-repeat;
   color: #0f3436;
-  font-size: calc(var(--wide) * 0.0635);
+  font-size: calc(var(--full) * 0.071);
   line-height: 1.12;
   letter-spacing: 0;
   word-spacing: 0.07em;
@@ -192,13 +194,13 @@ body {
 
 @media (max-aspect-ratio: 1) {
   .letter {
-    --wide: min(86vw, 41vh);
+    --full: min(77.4vw, 36.9vh);
     top: 49.5%;
     left: 50%;
     aspect-ratio: 860 / 1237;
     padding: 0 calc(var(--wide) * 0.115);
     background-image: var(--paper-tall);
-    font-size: calc(var(--wide) * 0.114);
+    font-size: calc(var(--full) * 0.12);
   }
 
   .letter .author,
@@ -207,7 +209,7 @@ body {
   }
 }
 
-.pond[data-letter="open"] .letter {
+.pond:is([data-letter="open"], [data-leave="letter"]) .letter {
   visibility: visible;
   opacity: 1;
   transition: opacity 1.6s ease;
@@ -242,7 +244,9 @@ body {
   display: flex;
   justify-content: center;
   gap: clamp(4px, 2vw, 32px);
+  flex-wrap: wrap;
   width: max-content;
+  max-width: 100vw;
   transform: translateX(-50%);
   text-shadow: 0 0 2px rgb(2 32 40 / 85%), 0 1px 6px rgb(2 32 40 / 85%), 0 0 14px rgb(2 32 40 / 70%);
 }
@@ -253,7 +257,7 @@ body {
   min-height: 44px;
   padding: 0 12px;
   color: inherit;
-  font-size: 24px;
+  font-size: clamp(24px, 2.36vw, 40px);
   font-style: normal;
   letter-spacing: 0;
   text-decoration: none;
@@ -267,9 +271,10 @@ body {
   text-underline-offset: 0.25em;
 }
 
-.pond:is([data-mood="heavy"], [data-mood="good"]) .another,
+.pond[data-mood][data-links] .another,
+.pond:is([data-mood="okay"], [data-mood="good"])[data-links] .leave-one,
 .pond[data-mood="heavy"] .help,
-.pond[data-mood="okay"]:not([data-words="water"], [data-letter="open"]) .open-one,
+.pond[data-mood="okay"]:not([data-words="water"], [data-letter="open"], [data-links], [data-leave]) .open-one,
 .pond[data-letter="open"] .put-away {
   display: inline-flex;
 }
@@ -280,8 +285,8 @@ body {
   }
 
   .words :is(.links a, .links button) {
-    padding: 0 9px;
-    font-size: 22px;
+    padding: 0 8px;
+    font-size: clamp(20px, 5.9vw, 30px);
   }
 }
 
@@ -297,13 +302,193 @@ body {
   clip-path: inset(50%);
 }
 
+/* Leaving a koi: its name and "this one" below it, an arrow on either side. */
+.leaving :is(p, button),
+.found {
+  position: absolute;
+  margin: 0;
+  letter-spacing: 0;
+  text-shadow: 0 0 2px rgb(2 32 40 / 70%), 0 1px 6px rgb(2 32 40 / 70%), 0 0 14px rgb(2 32 40 / 60%);
+  white-space: nowrap;
+}
+
+.words .koi-name {
+  top: calc(47% + 16.5vh);
+  left: 50%;
+  font-size: clamp(24px, 2.1vw, 34px);
+  line-height: 1.2;
+  transform: translateX(-50%);
+}
+
+.words :is(.this-one, .send-one) {
+  top: calc(47% + 30.5vh);
+  left: 50%;
+  min-height: 52px;
+  padding: 0 20px;
+  font-size: clamp(34px, 3.1vw, 48px);
+  line-height: 1.1;
+  transform: translateX(-50%);
+}
+
+.words .this-one {
+  top: calc(47% + 22.5vh);
+}
+
+.words .never-mind {
+  bottom: max(12px, env(safe-area-inset-bottom));
+  left: 50%;
+  min-height: 44px;
+  font-size: clamp(22px, 1.8vw, 30px);
+  font-style: normal;
+  transform: translateX(-50%);
+}
+
+.words .turn {
+  top: 47%;
+  left: calc(50% - 29vw);
+  width: 60px;
+  height: 84px;
+  padding: 0;
+  transform: translate(-50%, -50%);
+}
+
+.words .turn.after {
+  left: calc(50% + 29vw);
+}
+
+.turn svg {
+  width: 20px;
+  fill: none;
+  stroke: currentcolor;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  filter: drop-shadow(0 1px 4px rgb(2 32 40 / 80%));
+}
+
+.words .turn:focus-visible {
+  outline: 2px solid #f6eedf;
+  outline-offset: -8px;
+  border-radius: 20px;
+}
+
+.words .found {
+  top: 47%;
+  left: 50%;
+  outline: none;
+  font-size: clamp(38px, 4.3vw, 66px);
+  line-height: 1.2;
+  transform: translate(-50%, -50%);
+  filter: blur(6px);
+}
+
+/* The sheet moves over to make room for the koi beside it. */
+.pond:is([data-leave="letter"], [data-leave="sending"]) .letter {
+  left: calc(50% + 13vw);
+}
+
+.pond:is([data-leave="letter"], [data-leave="sending"]) :is(.send-one, .never-mind),
+.pond[data-leave="letter"] .turn.after {
+  left: calc(50% + 13vw);
+}
+
+.pond[data-leave="letter"] .turn.before {
+  left: calc(50% - 15vw);
+}
+
+.pond[data-leave="letter"] .turn.after {
+  left: calc(50% + 41vw);
+}
+
+@media (max-aspect-ratio: 1) {
+  .words .koi-name {
+    top: calc(47% + 7.5vh);
+  }
+
+  .words .this-one {
+    top: calc(47% + 12vh);
+  }
+
+  .words .turn {
+    left: 26px;
+    width: 48px;
+  }
+
+  .words .turn.after {
+    left: calc(100% - 26px);
+  }
+
+  .words .never-mind {
+    bottom: 13.5vh;
+  }
+
+  .pond:is([data-leave="letter"], [data-leave="sending"]) :is(.letter, .send-one, .never-mind) {
+    left: 50%;
+  }
+
+  .pond:is([data-leave="letter"], [data-leave="sending"]) .letter {
+    top: 49%;
+  }
+
+  .words .send-one {
+    top: 76.5%;
+  }
+
+  .pond:is([data-leave="letter"], [data-leave="sending"]) .never-mind {
+    bottom: 10.5vh;
+  }
+
+  .pond[data-leave="letter"] .turn.before {
+    left: 22px;
+  }
+
+  .pond[data-leave="letter"] .turn.after {
+    left: calc(100% - 22px);
+  }
+}
+
+/* Without moving water, the koi is a still picture. */
+.koi-picture {
+  position: absolute;
+  top: 47%;
+  left: 50%;
+  width: min(74vw, 62vh);
+  transform: translate(-50%, -50%);
+  opacity: 0;
+  transition: opacity 1.2s ease;
+}
+
+.pond:not([data-leave]) .koi-picture,
+.pond[data-words="water"] .koi-picture {
+  display: none;
+}
+
+.pond:is([data-leave="koi"], [data-leave="letter"]) .koi-picture {
+  opacity: 1;
+}
+
+.pond:is([data-leave="letter"], [data-leave="sending"]) .koi-picture {
+  left: calc(50% - 31vw);
+  width: 27vw;
+}
+
+@media (max-aspect-ratio: 1) {
+  .pond:is([data-leave="letter"], [data-leave="sending"]) .koi-picture {
+    top: 13%;
+    left: 50%;
+    width: 48vw;
+  }
+}
+
 /* What each moment offers. */
 .words h1,
 .words .links a,
+.words .koi-name,
+.words .found,
 .words button {
   visibility: hidden;
   opacity: 0;
-  transition: opacity 1.4s ease, visibility 0s 1.4s;
+  transition: opacity 1.4s ease, filter 1.4s ease, visibility 0s 1.4s;
 }
 
 .pond[data-phase="asking"] :is(h1, .choices button),
@@ -329,6 +514,38 @@ body {
   opacity: 1;
   pointer-events: auto;
   transition: opacity 2s ease;
+}
+
+.pond[data-leave="koi"] :is(.koi-name, .turn, .this-one, .never-mind),
+.pond[data-leave="letter"] :is(.turn, .send-one, .never-mind),
+.pond[data-leave="sending"] .never-mind {
+  visibility: visible;
+  opacity: 1;
+  transition: opacity 1.4s ease 0.5s;
+}
+
+/* First the letter folds away and the middle clears. */
+.pond[data-leave="koi"] :is(.koi-name, .turn, .this-one) {
+  transition-delay: 1.7s;
+}
+
+.pond[data-leave] .leaving button {
+  pointer-events: auto;
+}
+
+.pond[data-leave="said"] .found {
+  visibility: visible;
+  opacity: 1;
+  filter: none;
+  transition: opacity 1.6s ease, filter 1.6s ease;
+}
+
+.pond[data-leave] {
+  touch-action: none;
+}
+
+.pond[data-leave] .links {
+  display: none;
 }
 
 /* Already there for the keyboard and screen readers, before it can be seen. */

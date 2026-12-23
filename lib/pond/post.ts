@@ -4,11 +4,11 @@ import { clamp, seeded, smooth } from "./random";
 import type { School } from "./school";
 import { FLOWER, PAPER, Sprite, type Sheet } from "./sheet";
 import type { Clearing, Swimmer } from "./swim";
-import { ahead, easiest, Way, type Goal, type Point } from "./way";
+import { ahead, bring, easiest, Way, type Goal, type Point } from "./way";
 import type { Choice } from "./words";
 
 /** How long after the letter comes out the quiet links appear, in seconds. */
-export const LINKS_AFTER: Record<Choice, number> = { heavy: 10, okay: Infinity, good: 6 };
+export const LINKS_AFTER: Record<Choice, number> = { heavy: 10, okay: 6, good: 6 };
 
 /** Leaning toward where something wants to be. */
 const toward = (now: number, goal: number, dt: number, seconds: number) => now + (goal - now) * (1 - Math.exp(-dt / seconds));
@@ -16,7 +16,7 @@ const toward = (now: number, goal: number, dt: number, seconds: number) => now +
 type Make = (art: string, tone: number, lift: number) => Sprite;
 
 /** One lotus that a koi brings: a bud, then half open, then wide. */
-class Lotus {
+export class Lotus {
   x = 0;
   y = 0;
   /** 0 a bud, 1 half open, 2 wide open. */
@@ -29,6 +29,8 @@ class Lotus {
   koi: Swimmer | null = null;
   /** Which side of the koi it keeps to: 1 its left, -1 its right. */
   side: 1 | -1 = 1;
+  /** From 0 to 1 over a moment, as it begins to go along with a koi. */
+  private eager = 1;
   private sway = Math.random() * 6;
   private bud: Sprite;
   private half: Sprite;
@@ -59,6 +61,28 @@ class Lotus {
     this.turn = koi.heading - Math.PI / 2;
   }
 
+  /** Surfaces here and stays, on its own. */
+  wait(at: Point, bloom: number, size: number) {
+    this.order = 6.6;
+    this.x = at.x;
+    this.y = at.y;
+    this.size = size;
+    this.bloom = this.bloomTo = bloom;
+    this.shown = 0;
+    this.shownTo = 1;
+  }
+
+  /** Goes along with this koi from now on. */
+  take(koi: Swimmer, side: 1 | -1) {
+    this.koi = koi;
+    this.side = side;
+    this.eager = 0;
+  }
+
+  set order(order: number) {
+    this.sprites.forEach((s) => (s.order = order));
+  }
+
   /** Lets go and sinks out of sight. */
   leave() {
     this.koi = null;
@@ -70,15 +94,17 @@ class Lotus {
     if (this.koi) {
       const to = this.beside(this.koi);
       const edge = this.size * 0.45;
-      this.x = toward(this.x, clamp(to.x, -half.x + edge, half.x - edge), dt, 0.55);
-      this.y = toward(this.y, clamp(to.y, -half.y + edge, half.y - edge), dt, 0.55);
+      this.eager = Math.min(this.eager + dt / 1.6, 1);
+      const lag = 0.55 + 2.4 * (1 - this.eager) ** 2;
+      this.x = toward(this.x, clamp(to.x, -half.x + edge, half.x - edge), dt, lag);
+      this.y = toward(this.y, clamp(to.y, -half.y + edge, half.y - edge), dt, lag);
       if (this.bloom < 0.3) {
         const off = this.koi.heading - Math.PI / 2 - this.turn;
         this.turn += Math.atan2(Math.sin(off), Math.cos(off)) * (1 - Math.exp(-dt / 1.6));
       }
     }
     const gap = this.bloomTo - this.bloom;
-    this.bloom += clamp(gap, -dt * 0.9, dt * 0.9);
+    this.bloom += clamp(gap, -dt * 1.1, dt * 1.1);
     this.shown = clamp(this.shown + Math.sign(this.shownTo - this.shown) * dt * 0.85, 0, 1);
     const b = this.bloom;
     const s = this.size * (0.75 + 0.25 * smooth(this.shown, 0, 1));
@@ -103,6 +129,11 @@ const send = (koi: Swimmer, way: Way, brisk: number): Errand => {
 };
 
 type Errand = { koi: Swimmer; way: Way; brisk: number };
+/** How long the koi waits before it comes, and by when its lotus opens, wherever it has got to. */
+const WAIT = { heavy: 0.8, okay: 0, good: 0.45 };
+const OPENS = { heavy: [2.7, 3.6], okay: [0, 0], good: [2.2, 2.9] };
+/** How briskly the letter comes out and its ink appears. */
+const PACE = { heavy: 1.35, okay: 1.5, good: 1.5 };
 type Stage = "none" | "waiting" | "coming" | "opening" | "out" | "open" | "folding";
 
 /**
@@ -129,6 +160,12 @@ export class Post {
   private half: Point = { x: 1, y: 1 };
   private nextBud = 0;
   private more = false;
+  /** Someone tapped while waiting, and how much faster that makes everything just now. */
+  private hurried = false;
+  private haste = 1;
+  /** Someone is leaving a koi, and needs this water. */
+  private paused = false;
+  hold: Clearing | null = null;
   private quiet = 0;
   private random = seeded(Math.floor(Math.random() * 1e9));
   private time = 0;
@@ -144,7 +181,7 @@ export class Post {
     art: (name: string) => Texture,
     shared: Record<string, IUniform>,
     square: PlaneGeometry,
-    private envelope: PlaneGeometry,
+    envelope: PlaneGeometry,
   ) {
     const make = (name: string, tone: number, lift: number, shape = square) => new Sprite(scene, shape, art(name), shared, tone, lift);
     this.lotuses = Array.from({ length: 4 }, () => new Lotus(make));
@@ -165,6 +202,7 @@ export class Post {
 
   resize(halfWidth: number, halfHeight: number) {
     this.half = { x: halfWidth, y: halfHeight };
+    this.page.fit();
     this.sheet.layout(halfWidth, halfHeight);
   }
 
@@ -177,6 +215,42 @@ export class Post {
     return this.stage === "open" || (this.stage === "out" && this.clock > 3.2);
   }
 
+  /** A letter is on its way. */
+  get coming() {
+    return ["waiting", "coming", "opening", "out"].includes(this.stage) && !this.readable;
+  }
+
+  /** A tap while waiting: a little faster, never a jump. */
+  hurry() {
+    this.hurried = true;
+  }
+
+  /** Give the water to someone leaving a koi, and take it back after. */
+  pause(on: boolean) {
+    this.paused = on;
+    this.hold = null;
+    this.quiet = 0;
+    this.more = false;
+    if (on) {
+      this.close();
+      this.free();
+      this.lotuses.forEach((l) => l.leave());
+      this.carriers = [];
+      this.page.buds([]);
+      this.unlink();
+    } else {
+      this.settled = false;
+      this.nextBud = 2;
+      this.linked = this.choice !== null;
+      this.page.links(this.linked);
+    }
+  }
+
+  private unlink() {
+    this.linked = false;
+    this.page.links(false);
+  }
+
   /** Seconds without a letter, once there has been one to read. */
   get idle() {
     return this.quiet;
@@ -184,6 +258,7 @@ export class Post {
 
   /** The water the koi should leave free just now. */
   get clearing(): Clearing | null {
+    if (this.paused) return this.hold;
     if (this.stage === "out" || this.stage === "open") {
       // They swim round the sheet, and now and then under its edge.
       const { x, y } = this.sheet.middle;
@@ -196,6 +271,7 @@ export class Post {
   }
 
   private enter(stage: Stage) {
+    if (stage === "open" || stage === "none") this.hurried = false;
     this.stage = stage;
     this.clock = 0;
   }
@@ -298,19 +374,14 @@ export class Post {
     const lotus = this.lotuses[0];
     lotus.join(koi, side, heavy ? 0 : 1, size);
     this.from = lotus;
-    this.errand = send(koi, way, clamp(way.length / (heavy ? 4 : 3.4), heavy ? 0.6 : 0.8, heavy ? 1.6 : 2.1));
+    this.errand = send(koi, way, clamp(way.length / (heavy ? 3.2 : 2.6), heavy ? 0.7 : 0.9, heavy ? 1.8 : 2.3));
     this.enter("coming");
   }
 
-  /** Slower round the bends, slower and slower as it gets there, and then only its fins move. */
   private lead() {
     if (!this.errand) return Infinity;
     const { koi, way, brisk } = this.errand;
-    const left = way.remaining(koi.step);
-    // A koi coasts for a while, so it has to ease off early.
-    const easing = 0.45 * left - 0.95 * koi.speed;
-    koi.follow({ path: way.path, speed: clamp(Math.min(easing, 0.62 / Math.max(way.bend(koi.step), 0.01)), 0.012, brisk) });
-    return left;
+    return bring(koi, way, brisk * Math.min(this.haste, 1.3));
   }
 
   private openLetter(lotus: Lotus) {
@@ -328,15 +399,18 @@ export class Post {
     const { koi, lotus } = carrier;
     this.carriers.splice(index, 1);
     lotus.koi = koi;
+    this.unlink();
     const way = new Way(koi, koi.heading, ahead(koi, koi.heading, 1.1), koi.heading);
     this.errand = send(koi, way, Math.min(koi.speed, 0.8));
     this.openLetter(lotus);
   }
 
   another() {
-    if (this.choice !== "heavy" && this.choice !== "good") return;
+    if (!this.choice || this.paused) return;
     if (this.stage === "opening" || this.stage === "coming" || (this.stage === "out" && !this.readable)) return;
     this.more = true;
+    // On a heavy day the way to someone to talk to stays in sight.
+    if (this.choice !== "heavy") this.unlink();
     if (this.stage === "open" || this.stage === "out") this.close();
   }
 
@@ -348,26 +422,42 @@ export class Post {
   }
 
   update(dt: number) {
-    this.time += dt;
-    this.clock += dt;
-    if (this.since >= 0) this.since += dt;
     const { choice } = this;
-
-    if (this.stage === "waiting" && this.clock > (choice === "heavy" ? 2 : 1.4)) this.arrive();
+    this.time += dt;
+    this.haste = toward(this.haste, this.hurried && this.coming ? 1.9 : 1, dt, 0.4);
+    const quick = dt * this.haste;
+    this.clock += quick * (this.stage === "out" && choice ? PACE[choice] : 1);
+    if (this.since >= 0) this.since += dt;
+    if (this.stage === "waiting" && choice && this.clock > WAIT[choice]) this.arrive();
     const left = this.lead();
-    if (this.stage === "coming" && left < 1.7 && this.clock > 2.6) this.openLetter(this.from!);
+    if (this.stage === "coming" && choice) {
+      const [soonest, latest] = OPENS[choice];
+      if ((left < 1.7 && this.clock > soonest) || this.clock > latest) this.openLetter(this.from!);
+    }
 
     if (choice === "okay") this.tend(dt);
-    if (choice && !this.linked && this.since > LINKS_AFTER[choice]) {
+    const settled = this.stage === "none" ? !this.more : this.readable || this.stage === "folding";
+    if (choice && !this.linked && !this.paused && settled && this.since > LINKS_AFTER[choice]) {
       this.linked = true;
       this.page.links(true);
     }
-    const reading = this.stage !== "none" || this.more;
+    const reading = this.stage !== "none" || this.more || this.paused;
     const counts = choice === "okay" || (this.since >= 0 && choice !== null);
     this.quiet = counts && !reading ? this.quiet + dt : this.stage === "none" ? this.quiet : 0;
 
-    // Asked for another: a new bud comes up beside the same koi.
-    if (this.more && this.stage === "none") {
+    // Asked for another: on an okay day, the next bud there is.
+    if (this.more && this.stage === "none" && choice === "okay") {
+      this.nextBud = Math.min(this.nextBud, 0);
+      const ready = this.carriers.findIndex((c) => c.lotus.shown > 0.7);
+      if (ready >= 0) {
+        this.more = false;
+        this.pick(ready);
+      }
+    } else if (this.more && this.stage === "none" && !this.errand && choice) {
+      this.more = false;
+      this.arrive();
+    } else if (this.more && this.stage === "none") {
+      // Otherwise a new bud comes up beside the same koi.
       this.more = false;
       const old = this.from;
       old?.leave();
@@ -376,17 +466,18 @@ export class Post {
       next.join(koi, old?.side ?? 1, choice === "heavy" ? 0 : 1, choice === "heavy" ? 1.35 : 1.6);
       this.openLetter(next);
       // It has to surface before it can open.
-      this.clock = -1.3;
+      this.clock = -1;
       next.bloomTo = next.bloom;
     }
 
     this.carry(dt);
-    for (const lotus of this.lotuses) lotus.update(dt, this.half);
+    for (const lotus of this.lotuses) lotus.update(quick, this.half);
     this.float(dt);
   }
 
   /** On an okay day a few koi always have a bud beside them. */
   private tend(dt: number) {
+    if (this.paused) return;
     this.nextBud -= dt;
     if (this.nextBud <= 0 && this.carriers.length < 3) {
       this.nextBud = this.carriers.length < 2 ? 0.8 : 6;
@@ -484,7 +575,7 @@ export class Post {
     // Folded, it drifts off and slips under a lily pad.
     const { gone } = this;
     if (gone.age < 100) {
-      gone.age += dt;
+      gone.age += this.paused ? dt * 1.7 : dt;
       const go = smooth(gone.age, 0.1, 5.4);
       const shrink = 1 - 0.45 * smooth(gone.age, 0, 3);
       const bow = 0.5 * Math.sin(go * Math.PI);
@@ -517,7 +608,6 @@ export class Post {
 
   dispose() {
     [...this.lotuses.flatMap((l) => l.sprites), this.letter, this.leaving, ...this.petals.map((p) => p.sprite)].forEach((s) => s.dispose());
-    this.envelope.dispose();
     this.sheet.dispose();
   }
 }

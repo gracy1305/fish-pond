@@ -135,9 +135,11 @@ def floor() -> None:
 for old in OUT.glob("lotus-rosette.webp"):
     old.unlink()
 koi("kohaku", 1464, 0.17)
-for other in ("sanke", "showa", "ogon", "asagi", "bekko"):
-    koi(other, 1100, 0.11 if other == "asagi" else 0.20)
-for every in ("kohaku", "sanke", "showa", "ogon", "asagi", "bekko"):
+OTHERS = ("sanke", "showa", "ogon", "asagi", "bekko", "tancho", "platinum", "hi-utsuri", "shusui")
+for other in OTHERS:
+    # The Asagi, Platinum and Tancho already show their scales, and a Shusui has almost none.
+    koi(other, 1100, {"asagi": 0.11, "platinum": 0.08, "tancho": 0.12, "shusui": 0.0}.get(other, 0.20))
+for every in ("kohaku", *OTHERS):
     shadow(every)
 for piece, pixels in {
     "lily-pad-large": 720, "lily-pad-medium": 520, "lily-pad-small": 400,

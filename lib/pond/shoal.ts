@@ -10,15 +10,15 @@ export type Start = Point & { color: [number, number, number]; wait: number };
 /** One for each letter of "How's today?", in reading order. The same koi as in the pond, only small. */
 export const SMALL: (Look & { art: string })[] = [
   { art: "kohaku" },
-  { art: "sanke", mirror: true, slide: [0.05, 0.01] },
-  { art: "bekko" },
-  { art: "kohaku", mirror: true, plain: [0.09, 0.11], slide: [-0.045, 0.01] },
-  { art: "kohaku", slide: [0.05, -0.012], tone: 1.05 },
-  { art: "ogon" },
+  { art: "sanke", mirror: true },
+  { art: "tancho" },
   { art: "showa" },
+  { art: "kohaku", mirror: true },
+  { art: "ogon" },
+  { art: "bekko" },
+  { art: "kohaku" },
   { art: "sanke" },
-  { art: "kohaku", mirror: true, plain: [0.42, 0.12] },
-  { art: "sanke", mirror: true, plain: [0.24, 0.09], slide: [-0.05, -0.01] },
+  { art: "tancho", mirror: true },
 ];
 /** Small, but large enough to see whose markings they have. */
 const LENGTH = 1.24;
@@ -59,10 +59,11 @@ export class Shoal {
     const used = new Map<Point, number>();
     const middle = starts.reduce((sum, s) => sum + s.x, 0) / (n || 1);
     const wide = Math.max(...starts.map((s) => Math.abs(s.x - middle)), 1);
+    const first = random() * Math.PI * 2;
     starts.slice(0, n).forEach((s, i) => {
-      // Outward like petals: neighbours take opposite sides, and the outer letters go furthest out.
-      const up = i % 2 ? 1 : -1;
-      const way = Math.atan2(up * (0.6 + 0.4 * random()), ((s.x - middle) / wide) * 1.15 + (random() - 0.5) * 0.7);
+      // Every one its own way, all round, with the outer letters tending outward.
+      const round = first + i * 2.4 + (random() - 0.5) * 0.7;
+      const way = Math.atan2(Math.sin(round), Math.cos(round) + ((s.x - middle) / wide) * 0.8);
       let to: Point | null = null;
       let best = 0.62;
       for (const pad of pads) {
@@ -79,18 +80,17 @@ export class Shoal {
         used.set(to, (used.get(to) ?? 0) + 1);
         to = { x: to.x + (random() - 0.5) * 0.8, y: to.y + (random() - 0.5) * 0.8 };
       } else {
-        const far = ahead(s, way, 4.6 + random());
+        const far = ahead(s, way, 3.4 + 2.6 * random());
         to = { x: clamp(far.x, -half.x + 0.9, half.x - 0.9), y: clamp(far.y, -half.y + 0.9, half.y - 0.9) };
       }
       const straight = Math.atan2(to.y - s.y, to.x - s.x);
       const d = Math.hypot(to.x - s.x, to.y - s.y);
-      // First away from the row of letters, then round toward where it is going.
-      const steep = up * (Math.PI / 2 + (random() - 0.5) * 0.9) - straight;
-      const curl = clamp(Math.atan2(Math.sin(steep), Math.cos(steep)), -1.25, 1.25) * (0.75 + 0.5 * random()) + (random() - 0.5) * 0.5;
+      // Round to where it is going in a curve of its own, some wide and some nearly none.
+      const curl = (random() < 0.5 ? -1 : 1) * (0.25 + 0.85 * random());
       const path = bezier([s, ahead(s, straight + curl, d * 0.4), ahead(to, straight - curl * 0.7 + Math.PI, d * 0.36), to]);
       const length = lengthOf(path);
-      const lasts = clamp(length / 1.05, 4.6, 6.3) * (0.94 + 0.16 * random()) * slow;
-      this.trips.push({ wait: s.wait + random() * 0.45, path, length, lasts, hidden });
+      const lasts = clamp(length / 1.05, 3.6, 6.3) * (0.84 + 0.32 * random()) * slow;
+      this.trips.push({ wait: s.wait + random() * 0.3, path, length, lasts, hidden });
       this.tints[i].set(...s.color, 1);
       const k = this.koi[i];
       k.setBounds(half.x + 4, half.y + 4);
@@ -115,7 +115,7 @@ export class Shoal {
       const fades = trip.hidden ? 0.9 : 2;
       k.sunk = clamp((age - trip.lasts + fades) / fades, 0, 1);
       // Gathers way, swims on calmly, and eases as it goes under.
-      const speed = (trip.length / (trip.lasts - 0.9)) * (0.12 + 0.95 * smooth(age, 0, 0.9)) * (1 - 0.3 * k.sunk);
+      const speed = (trip.length / (trip.lasts - 0.9)) * (0.5 + 0.62 * smooth(age, 0, 0.6)) * (1 - 0.3 * k.sunk);
       k.speed = speed;
       k.follow({ path: trip.path, speed });
       k.update(dt, ALONE);

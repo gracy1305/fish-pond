@@ -87,6 +87,8 @@ export class Sheet {
   };
   /** Where the page has the sheet, in pond units. */
   box: Box = { left: -1, right: 1, top: 1, bottom: -1 };
+  /** Its size as drawn, on the way to the size its new words need. */
+  private drawn = new Vector2(1, 1);
 
   constructor(scene: Scene, private canvas: HTMLCanvasElement, private place: HTMLElement, private papers: { wide: Texture; tall: Texture }, shared: Record<string, IUniform>) {
     this.geometry = new PlaneGeometry(1, 1, NET, NET);
@@ -118,8 +120,16 @@ export class Sheet {
     return { x: (this.box.left + this.box.right) / 2, y: (this.box.top + this.box.bottom) / 2 };
   }
 
-  /** Read where the page has the sheet, and draw its text as ink. */
-  layout(halfWidth: number, halfHeight: number) {
+  /** Let the paper grow or shrink a little for other words. */
+  ease(dt: number) {
+    const k = 1 - Math.exp(-dt / 0.35);
+    this.drawn.x += (this.size.x - this.drawn.x) * k;
+    this.drawn.y += (this.size.y - this.drawn.y) * k;
+    this.own.uSize.value.copy(this.drawn);
+  }
+
+  /** Read where the page has the sheet, and draw its text as ink. Gently: change size over a moment. */
+  layout(halfWidth: number, halfHeight: number, gently = false) {
     const page = this.canvas.getBoundingClientRect();
     const rect = this.place.getBoundingClientRect();
     if (!rect.width) return;
@@ -133,7 +143,8 @@ export class Sheet {
     const paper = rect.width > rect.height ? this.papers.wide : this.papers.tall;
     this.own.uPaper.value = paper;
     this.own.uBlur.value = blurFor(paper);
-    this.own.uSize.value.set(this.size.x, this.size.y);
+    if (!gently) this.drawn.set(this.size.x, this.size.y);
+    this.own.uSize.value.copy(this.drawn);
 
     const sharp = Math.min(window.devicePixelRatio || 1, 2);
     this.picture.width = Math.round(rect.width * sharp);
@@ -231,8 +242,7 @@ const sheetFragment = /* glsl */ `
     // Where it was folded, a line you can only just see.
     vec2 crease = abs(abs(vUv - 0.5) - 1.0 / 6.0) * uSize;
     lit *= 1.0 - 0.035 * (exp(-crease.x * crease.x * 900.0) + exp(-crease.y * crease.y * 900.0));
-    vec3 tone = paperLight(sun) * lit;
-    vec3 color = paper.rgb * tone;
+    vec3 color = paperIn(paper.rgb, sun) * lit;
     if (uInk > 0.0 && vFold.y < 0.5) {
       // Ink reaches each part of the page in reading order: first a damp mark, then sharp.
       float wet = clamp((uInk * 1.75 - (1.0 - vUv.y) * 0.62 - vUv.x * 0.18 - 0.14 * soak(vUv * uSize)) / 0.62, 0.0, 1.0);

@@ -1,16 +1,8 @@
 import { clamp, type Random } from "./random";
 import { inside, Swimmer, type Clearing, type Company, type Nature, type Visitor } from "./swim";
 
-/** Small changes to a picture, so two koi that share one never look the same. */
-export type Look = {
-  mirror?: boolean;
-  /** Slides the markings along and across the body, as shares of its length. */
-  slide?: [number, number];
-  /** Where along the body the orange fades to white, and how wide: 0 is the nose, 1 the tail. */
-  plain?: [number, number];
-  /** Below 1 paler, above 1 deeper. */
-  tone?: number;
-};
+/** Two koi that share a picture swim as mirror images. The markings themselves are never changed. */
+export type Look = { mirror?: boolean };
 
 export type Fish = Nature & Look & { art: string };
 
@@ -21,16 +13,16 @@ export type Fish = Nature & Look & { art: string };
 export const FISH: Fish[] = [
   { art: "kohaku", length: 4.5, depth: 0, pace: 1, curiosity: 0.8 },
   { art: "showa", length: 3.55, depth: 0.28, pace: 0.88, curiosity: 0.95 },
-  { art: "sanke", length: 3.25, depth: 0.42, pace: 0.94, curiosity: 0.6 },
+  { art: "tancho", length: 3.25, depth: 0.42, pace: 0.94, curiosity: 0.6 },
   { art: "ogon", length: 2.85, depth: 0.55, pace: 0.82, curiosity: 0 },
   { art: "asagi", length: 3.0, depth: 0.68, pace: 0.76, curiosity: 0.7 },
-  { art: "kohaku", length: 1.95, depth: 0.34, pace: 0.78, curiosity: 0.9, mirror: true, plain: [0.09, 0.11], slide: [0.05, 0.01], tone: 1.04 },
+  { art: "sanke", length: 1.95, depth: 0.34, pace: 0.78, curiosity: 0.9 },
   { art: "bekko", length: 1.75, depth: 0.6, pace: 0.74, curiosity: 0.6 },
-  { art: "bekko", length: 2.7, depth: 0.5, pace: 0.8, curiosity: 0, mirror: true, slide: [-0.05, 0.012] },
-  { art: "sanke", length: 2.35, depth: 0.8, pace: 0.7, curiosity: 0.45, mirror: true, plain: [0.42, 0.1], slide: [0.045, -0.012] },
-  { art: "sanke", length: 1.65, depth: 0.2, pace: 0.76, curiosity: 0.5, plain: [0.24, 0.09], slide: [-0.05, 0.01], tone: 0.96 },
-  { art: "kohaku", length: 3.1, depth: 0.74, pace: 0.8, curiosity: 0.4, plain: [0.27, 0.12], slide: [-0.04, -0.012], tone: 0.95 },
-  { art: "asagi", length: 2.3, depth: 0.86, pace: 0.68, curiosity: 0.55, mirror: true, slide: [0.05, 0], tone: 1.05 },
+  { art: "hi-utsuri", length: 2.7, depth: 0.5, pace: 0.8, curiosity: 0 },
+  { art: "platinum", length: 2.35, depth: 0.8, pace: 0.7, curiosity: 0.45 },
+  { art: "shusui", length: 1.65, depth: 0.2, pace: 0.76, curiosity: 0.5 },
+  { art: "sanke", length: 3.1, depth: 0.74, pace: 0.8, curiosity: 0.4, mirror: true },
+  { art: "kohaku", length: 2.3, depth: 0.86, pace: 0.68, curiosity: 0.55, mirror: true },
 ];
 
 /**
@@ -58,11 +50,15 @@ export class School {
   }
 
   private random: Random;
+  private scale = 1;
+  private half = { x: 1, y: 1 };
   private placed = false;
 
   setBounds(halfWidth: number, halfHeight: number) {
     // Narrow screens get slightly smaller koi, so they still have room to turn.
     const scale = clamp(halfWidth / 5.3, 0.72, 1);
+    this.scale = scale;
+    this.half = { x: halfWidth, y: halfHeight };
     this.koi.forEach((k, i) => {
       k.length = this.fish[i].length * scale;
       k.setBounds(halfWidth, halfHeight);
@@ -95,6 +91,21 @@ export class School {
   set clearing(clearing: Clearing | null) {
     this.company.clearing = clearing;
     if (clearing) this.visitor = this.company.visitor;
+  }
+
+  /** One more koi, left by a visitor, is part of the pond from now on. */
+  join(koi: Swimmer, fish: Fish) {
+    koi.length = fish.length * this.scale;
+    koi.setBounds(this.half.x, this.half.y);
+    this.koi.push(koi);
+    this.fish.push(fish);
+  }
+
+  part(koi: Swimmer) {
+    const i = this.koi.indexOf(koi);
+    if (i < 0) return;
+    this.koi.splice(i, 1);
+    this.fish.splice(i, 1);
   }
 
   /** The largest koi, who leads the way in. */

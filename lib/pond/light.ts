@@ -102,6 +102,8 @@ export class Light {
       const pace = Math.min(k.speed / k.pace, 1.6);
       const bend = Math.min(Math.abs(k.turning) / 0.4, 1);
       // Clearest where a koi near the surface swims on or turns.
+      this.due[i] ??= 1;
+      this.beat[i] ??= 0.4;
       this.due[i] -= dt * (0.3 + 0.55 * pace + 0.6 * bend);
       if (this.due[i] <= 0) {
         this.due[i] = 1.0 + this.random() * 0.9;

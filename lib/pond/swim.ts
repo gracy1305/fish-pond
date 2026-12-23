@@ -34,7 +34,14 @@ export type Clearing = { x: number; y: number; halfWidth: number; halfHeight: nu
 export type Company = { koi: Swimmer[]; visitor: Visitor | null; clearing?: Clearing | null };
 
 /** One long curve to follow, and how fast. */
-export type Guide = { path: { x: number; y: number }[]; speed: number };
+export type Guide = {
+  path: { x: number; y: number }[];
+  speed: number;
+  /** How strongly the tail beats; by itself, it follows the speed. */
+  effort?: number;
+  /** Follows a tight curve closely, turning at most this fast, in radians a second. */
+  nimble?: number;
+};
 
 /** How far inside the clearing a point is; 0 outside it. */
 export const inside = (c: Clearing, x: number, y: number) =>
@@ -172,14 +179,14 @@ export class Swimmer {
   }
 
   /** Turn toward a point a little further along the curve. */
-  private steer({ path, speed }: Guide) {
+  private steer({ path, speed, nimble }: Guide) {
     const away = (i: number) => Math.hypot(path[i].x - this.x, path[i].y - this.y);
     while (this.along < path.length - 1 && away(this.along + 1) <= away(this.along)) this.along++;
     let ahead = this.along;
-    while (ahead < path.length - 1 && away(ahead) < 1.5) ahead++;
+    while (ahead < path.length - 1 && away(ahead) < (nimble ? 0.9 : 1.5)) ahead++;
     const far = Math.max(away(ahead), 0.6);
     const off = turnBetween(Math.atan2(path[ahead].y - this.y, path[ahead].x - this.x) - this.heading);
-    this.tightest = Math.min(1 / (this.length * 0.36), 0.8 / Math.max(speed, 0.4));
+    this.tightest = Math.min(1 / (this.length * 0.36), (nimble ?? 0.8) / Math.max(speed, 0.4));
     this.planned = clamp((2 * Math.sin(clamp(off, -1.5, 1.5))) / far / this.tightest, -1, 1);
   }
 
@@ -582,7 +589,7 @@ export class Swimmer {
         this.nextPlan = t + 0.15;
       }
       wantedSpeed = this.guide.speed / this.pace;
-      wantedEffort = 0.25 + 0.55 * wantedSpeed;
+      wantedEffort = Math.max(this.guide.effort ?? 0, 0.25 + 0.55 * wantedSpeed);
     } else if (t > this.nextPlan) {
       this.tightest = this.plan(company);
       this.giveWay(company);
@@ -599,15 +606,15 @@ export class Swimmer {
     this.speed += (wantedSpeed - this.speed) * ease(settling);
 
     const curve = (this.planned + (this.guide ? 0.03 : 0.16) * this.meander(t)) * this.tightest;
-    const fastest = scared ? 1.7 : this.guide ? 0.8 : 0.52;
+    const fastest = scared ? 1.7 : this.guide ? (this.guide.nimble ?? 0.8) : 0.52;
     const wanted = clamp(curve * Math.max(this.speed, 0.13 * this.pace), -fastest, fastest);
-    this.turning += (wanted - this.turning) * ease(scared ? 0.3 : this.guide ? 0.55 : 0.85);
+    this.turning += (wanted - this.turning) * ease(scared ? 0.3 : this.guide?.nimble ? 0.25 : this.guide ? 0.55 : 0.85);
     this.heading += this.turning * dt;
     if (Math.abs(this.turning) > 0.05 && this.turning * this.wound < 0) this.wound = 0;
     this.wound += this.turning * dt;
 
     // The body slides a little before it follows the head round.
-    const slip = ease(scared ? 0.35 : 0.7);
+    const slip = ease(scared || this.guide?.nimble ? 0.35 : 0.7);
     this.velocityX += (Math.cos(this.heading) * this.speed - this.velocityX) * slip;
     this.velocityY += (Math.sin(this.heading) * this.speed - this.velocityY) * slip;
     this.easeX += (this.cushionX + this.partX - this.easeX) * ease(0.6);

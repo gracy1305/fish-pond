@@ -8,7 +8,6 @@ import {
   OneMinusSrcAlphaFactor,
   ShaderMaterial,
   SrcColorFactor,
-  Vector2,
   Vector4,
   ZeroFactor,
   type IUniform,
@@ -114,9 +113,6 @@ export class KoiView {
       uSunk: { value: 0 },
       uShown: { value: 1 },
       uFlow: { value: options.tint ? 1 : 0 },
-      uSlide: { value: new Vector2(...(options.slide ?? [0, 0])) },
-      uPlain: { value: new Vector2(...(options.plain ?? [0, 0])) },
-      uTone: { value: options.tone ?? 1 },
       uTint: { value: options.tint ?? new Vector4(1, 1, 1, 0) },
     };
     const make = (blend: typeof overlay | typeof shading, extra: Record<string, IUniform>, vertexShader: string, fragmentShader: string) =>
@@ -132,6 +128,12 @@ export class KoiView {
     this.shade.renderOrder = 1;
     this.body.renderOrder = 2 + options.order * 0.01;
     this.shade.frustumCulled = this.body.frustumCulled = false;
+  }
+
+  /** Look like another koi. */
+  wear(skin: Texture, shadow: Texture) {
+    (this.body.material as ShaderMaterial).uniforms.uSkin.value = skin;
+    (this.shade.material as ShaderMaterial).uniforms.uShadow.value = shadow;
   }
 
   sync() {
@@ -189,9 +191,12 @@ const bendChunk = /* glsl */ `
     across += lobe * (0.011 * sin(uFinBeat * 1.3 - 2.2 * tail + side * 0.9) - 0.030 * uStroke * cos(wave - 0.8));
     back += lobe * 0.01 * sin(uFinBeat - 1.5 + side * 0.6);
 
-    // Small ones have longer, softer tails and fins, so they still read as koi.
-    across *= 1.0 + uFlow * (0.75 * tail + 0.22 * fin);
-    back += uFlow * (0.24 * tail * tail * (0.35 + smoothstep(0.0, 0.12, outward)) + 0.035 * loose);
+    // Small ones have a slightly fuller tail that trails after the body in one soft curve.
+    float trail = tail * tail;
+    across *= 1.0 + uFlow * (0.34 * tail + 0.22 * fin);
+    across -= uFlow * side * 0.055 * trail * trail * smoothstep(0.02, 0.14, outward);
+    across += uFlow * trail * (0.075 * sin(wave + 0.9 - 1.5 * tail) + 0.03 * sin(uFinBeat * 0.7 - 1.8 * tail));
+    back += uFlow * (0.05 * trail * (1.0 - 0.8 * smoothstep(0.03, 0.14, outward)) + 0.035 * loose);
 
     vec2 left = vec2(-sin(spine.z), cos(spine.z));
     vec2 behind = -vec2(cos(spine.z), sin(spine.z));
@@ -219,31 +224,10 @@ const koiFragment = /* glsl */ `
   uniform sampler2D uSkin;
   uniform float uDepth, uSunk, uShown;
   uniform vec4 uTint; // a colour of its own, and how much of it
-  uniform vec2 uSlide, uPlain;
-  uniform float uTone;
   ${waterChunk}
   void main() {
     vec4 skin = texture2D(uSkin, vUv); // premultiplied
     if (skin.a < 0.004) discard;
-    float along = (1.0 - vUv.x) * 1.1026 - 0.0515;
-    if (uSlide.x != 0.0) {
-      // Move the markings, not the outline: only well inside the body, and never the face.
-      float across = abs(vUv.y - 0.493) * 0.506;
-      float in_ = smoothstep(0.10, 0.20, along) * (1.0 - smoothstep(0.46, 0.60, along)) * (1.0 - smoothstep(0.035, 0.062, across));
-      vec2 way = uSlide * (1.0 + 0.8 * sin(along * 23.0 + vUv.y * 9.0)) * in_;
-      vec4 other = texture2D(uSkin, vUv + vec2(way.x / 1.1026, way.y / 0.506));
-      skin.rgb = mix(skin.rgb, other.rgb / max(other.a, 0.01) * skin.a, smoothstep(0.9, 1.0, other.a) * step(0.001, in_));
-    }
-    if (uPlain.y > 0.0) {
-      // Orange gives way to the same warm white the rest of the koi has.
-      float wavy = along + 0.018 * sin(vUv.y * 61.0) + 0.012 * sin(vUv.y * 27.0 + 2.0);
-      float bare = 1.0 - smoothstep(uPlain.y * 0.75, uPlain.y, abs(wavy - uPlain.x));
-      skin.rgb = mix(skin.rgb, skin.r * vec3(0.97, 0.93, 0.87), bare);
-    }
-    if (uTone != 1.0) {
-      float grey = dot(skin.rgb, vec3(0.33));
-      skin.rgb = min(grey + (skin.rgb - grey) * (1.0 + (uTone - 1.0) * 3.0), vec3(skin.a));
-    }
     // The same sun and web of light that fall on the stones, a little higher in the water.
     vec4 light = lightAt(vPond + vec2(-0.16, 0.27));
     float sun = light.z;
