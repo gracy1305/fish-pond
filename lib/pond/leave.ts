@@ -22,7 +22,7 @@ type Trip = { track: Track; gone: number; away: number; side: 1 | -1; radius: nu
 /** One keeps its place while others swim out of view. */
 const GUESTS = 5;
 /** When the words that end it have come, stayed about four seconds, and gone. */
-export const SAID_FOR = 7;
+export const SAID_FOR = 4.6;
 /** When the koi sets off for the bud, and when it is under the pads, on the clock of the farewell. */
 const SETS_OFF = 0.2;
 const GONE_BY = 8.3;

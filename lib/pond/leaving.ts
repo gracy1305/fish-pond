@@ -9,7 +9,7 @@ import { QUOTES } from "./quotes";
 import { type Subject, ANYONE, GENERAL, SUBJECTS, subjectOf } from "./subjects";
 
 /** How long the last words stay when nothing moves, in seconds. */
-const SAID_FOR = 6.5;
+const SAID_FOR = 4.6;
 /** The count shows once this many letters are left. */
 const COUNT_FROM = 40;
 
