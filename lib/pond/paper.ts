@@ -36,7 +36,7 @@ export function paperOn(root: HTMLElement, around: Around) {
   const things = THINGS.map(({ id, name, art }) =>
     make(
       "li", "", {},
-      make("button", "", { click: () => choose(() => around.play(id)) }, make("img", art === "cloud" ? "cloud" : "", { src: art === "cloud" ? CLOUD : around.art(`${art}.webp`), alt: "", draggable: "false" }), make("span", "", {}, name)),
+      make("button", "", { click: () => choose(() => around.play(id)) }, make("img", art === "cloud" ? "cloud" : "", { src: art === "cloud" ? CLOUD : around.art(`${art}.webp`), loading: "lazy", alt: "", draggable: "false" }), make("span", "", {}, name)),
     ),
   );
   const sorry = make("p", "sorry", { hidden: true }, "these need moving water, and this device can’t show it right now.");

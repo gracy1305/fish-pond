@@ -79,7 +79,7 @@ export function leavingOn(root: HTMLElement, around: Around) {
   const thisOne = make("button", "this-one", { "aria-describedby": "koi-name", "data-at": "koi" }, "this one");
   const thisColor = make("button", "this-one this-color", { "aria-describedby": "koi-name", "data-at": "color" }, "this color");
   const small = KINDS.map(({ art, name }, i) =>
-    make("button", "", { "aria-label": name, click: () => pick(i) }, make("img", "", { src: around.art(`${art}-small.webp`), alt: "", draggable: "false", decoding: "async" })),
+    make("button", "", { "aria-label": name, click: () => pick(i) }, make("img", "", { "data-src": around.art(`${art}-small.webp`), alt: "", draggable: "false", decoding: "async" })),
   );
   const row = make("div", "row", { role: "group", "aria-label": "All ten koi", "data-at": "koi" }, ...small);
   const drops = COLORS.map(({ name, rgb }, i) => {
@@ -117,6 +117,11 @@ export function leavingOn(root: HTMLElement, around: Around) {
   const focus = (to: HTMLElement) => around.byKeys() && to.focus({ preventScroll: true });
   const go = (next: Step | null) => {
     step = next;
+    // The ten small pictures are only fetched for someone who is leaving one.
+    row.querySelectorAll<HTMLImageElement>("img[data-src]").forEach((img) => {
+      img.src = img.dataset.src as string;
+      delete img.dataset.src;
+    });
     if (next) root.dataset.leave = next;
     else delete root.dataset.leave;
     root.toggleAttribute("data-beside", next !== null && BESIDE.includes(next));

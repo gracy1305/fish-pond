@@ -399,6 +399,10 @@ export class Leave {
     const { koi } = guest;
     guest.age += dt;
     if (guest.state === "free") return guest.view.hide();
+    // On a tall screen its way up lies along the list, so it goes there under water.
+    const under = !this.wide && guest === this.now && (this.stage === "aside" || this.stage === "letter") && koi.y < 0.6 * this.half.y;
+    koi.dive += ((under ? 0.94 : 0) - koi.dive) * (1 - Math.exp(-dt / (under ? 0.45 : 0.7)));
+    if (koi.dive < 0.002) koi.dive = 0;
     if (guest.state === "off" && guest.way) {
       koi.speed += (3 - koi.speed) * (1 - Math.exp(-dt / 0.5));
       koi.follow({ path: guest.way.path, speed: 3 });

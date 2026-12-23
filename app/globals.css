@@ -989,7 +989,7 @@ body {
 
 @media (max-aspect-ratio: 1) {
   .pond[data-leave="subject"] .whom {
-    transition-delay: 2.5s;
+    transition-delay: 1.4s;
   }
 }
 

@@ -19,8 +19,9 @@ type Lily = Point & { art: string; size: number; turn: number; vx: number; vy: n
 /** Untangle the lilies, and a sleepy baby koi can swim off. */
 export async function open({ stage, sound, hint, say, offer }: Set): Promise<Play> {
   const { half, random, school } = stage;
-  // Any koi whose picture is already here can be the baby.
-  const art = school.fish[Math.floor(random() * school.fish.length)].art;
+  // Any koi whose picture is already here can be the baby, but a bright one, so its tail can be seen.
+  const bright = school.fish.map((f) => f.art).filter((a) => ["kohaku", "sanke", "ogon", "tancho", "platinum"].includes(a));
+  const art = bright[Math.floor(random() * bright.length)] ?? "kohaku";
   await stage.load([...PADS, art, `${art}-shadow`]);
   const wide = half.x > half.y;
   const middle = { x: 0, y: 0.08 * half.y };
@@ -41,7 +42,7 @@ export async function open({ stage, sound, hint, say, offer }: Set): Promise<Pla
   let top = 0;
   let once = false;
 
-  const body = (from = 0, to = 0.62) => Array.from({ length: 7 }, (_, i) => ahead(bed, bed.heading, long * (0.28 - (from + ((to - from) * i) / 6))));
+  const body = (from = 0, to = 0.56) => Array.from({ length: 7 }, (_, i) => ahead(bed, bed.heading, long * (0.28 - (from + ((to - from) * i) / 6))));
   const over = (p: Point, l: Point & { size: number }, share = HIDES) => Math.hypot(p.x - l.x, p.y - l.y) < l.size * share;
 
   /** A new tangle: all of the koi hidden but the tip of its tail. There is always open water to move them to. */
@@ -53,12 +54,12 @@ export async function open({ stage, sound, hint, say, offer }: Set): Promise<Pla
     for (let n = 0; n < 900 && least > 0; n++) {
       bed = { ...middle, heading: random() * Math.PI * 2 };
       const hidden = body();
-      const tips = [0.9, 1].map((u) => ahead(bed, bed.heading, long * (0.28 - u)));
+      const tips = [0.78, 0.88, 1].map((u) => ahead(bed, bed.heading, long * (0.28 - u)));
       const some = Array.from({ length: many }, (_, i) => {
         const at = i < 4 ? hidden[Math.round((i / 3) * 5)] : ahead(bed, bed.heading + (random() - 0.5) * 2.8, 0.3 + 0.8 * random());
         return { art: PADS[(i + n) % PADS.length], size: (wide ? 1.75 : 1.6) + 0.6 * random(), turn: random() * 6.28, x: at.x + (random() - 0.5) * 0.7, y: at.y + (random() - 0.5) * 0.7, vx: 0, vy: 0, order: i, spin: 0 };
       });
-      const open = hidden.filter((p) => !some.some((l) => over(p, l))).length + 4 * some.filter((l) => tips.some((tip) => over(tip, l, 0.53))).length;
+      const open = hidden.filter((p) => !some.some((l) => over(p, l))).length + 4 * some.filter((l) => tips.some((tip) => over(tip, l, 0.52))).length;
       if (open < least) {
         least = open;
         best = some;

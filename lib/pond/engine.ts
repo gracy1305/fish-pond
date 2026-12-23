@@ -288,6 +288,7 @@ export async function createPond(canvas: HTMLCanvasElement, options: PondOptions
   turns.welcome(mail?.swimmers ?? [], true);
   let texts: PageText[] = [];
   let resting = false;
+  let floated = false;
   let kind: string | null = null;
   const keepClear = () => {
     school.keep.set(
@@ -638,7 +639,7 @@ export async function createPond(canvas: HTMLCanvasElement, options: PondOptions
     };
     const mine = mail?.own?.koi.art;
     if (mine) leave.onWant(mine);
-    void rest().then(float).catch(() => {});
+    void rest().catch(() => {});
   }
   opening?.begin();
 
@@ -670,6 +671,11 @@ export async function createPond(canvas: HTMLCanvasElement, options: PondOptions
     keepClear(next, choosing = null, free = false) {
       texts = next;
       resting = free;
+      // Their pictures come only once there is room for them.
+      if (free && !floated) {
+        floated = true;
+        void float().catch(() => (floated = false));
+      }
       kind = choosing;
       keepClear();
       if (options.still) draw();
