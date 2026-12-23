@@ -133,21 +133,26 @@ body {
   transform: translateX(-50%);
 }
 
-/* Gold always means: this can be tapped. */
+/* Gold always means: this can be tapped. The same letters as "today?", from warm gold to pale. */
 .words :is(.golden, .links a, .links button, .thing, .find-mine),
 .reader .golden {
-  color: #ffd67e;
+  background: linear-gradient(90deg, #f2b84b, #ffe9b0) text;
+  color: transparent;
   font-style: italic;
-  text-decoration: underline 1px rgb(255 214 126 / 62%);
-  text-underline-offset: 0.2em;
-  text-shadow: 0 0 2px rgb(2 32 40 / 95%), 0 0 6px rgb(2 32 40 / 90%), 0 0 18px rgb(2 32 40 / 80%);
+  letter-spacing: -0.01em;
+  text-decoration: none;
+  filter: drop-shadow(0 0 1px rgb(2 32 40 / 85%)) drop-shadow(0 0 5px rgb(2 32 40 / 80%));
 }
 
 .words :is(.golden, .links a, .links button, .thing, .find-mine):is(:hover, :focus-visible),
 .reader .golden:is(:hover, :focus-visible) {
-  color: #ffe6ae;
-  text-decoration: underline 1px currentcolor;
-  text-underline-offset: 0.2em;
+  background-image: linear-gradient(90deg, #ffd98c, #fff6de);
+}
+
+/* Where the water moves, the pond draws these itself, with their dust. */
+.pond[data-gold] .words :is(.golden, .thing, .find-mine) {
+  background: none;
+  filter: none;
 }
 
 /* Under the question; and at the bottom while there may be a letter in the middle. */
@@ -169,8 +174,8 @@ body {
 }
 
 .words .golden {
-  min-height: 44px;
-  font-size: clamp(22px, 2vw, 31px);
+  min-height: 48px;
+  font-size: clamp(29px, 2.6vw, 40px);
   white-space: nowrap;
 }
 
@@ -345,8 +350,7 @@ body {
   align-items: center;
   min-height: 44px;
   padding: 0 12px;
-  font-size: clamp(22px, 2vw, 31px);
-  letter-spacing: 0;
+  font-size: clamp(27px, 2.4vw, 37px);
   white-space: nowrap;
 }
 
@@ -364,7 +368,7 @@ body {
 
   .words :is(.links a, .links button, .golden) {
     padding: 0 9px;
-    font-size: clamp(19px, 5.7vw, 29px);
+    font-size: clamp(20px, 6.7vw, 38px);
   }
 }
 
@@ -944,7 +948,7 @@ body {
   top: max(12px, env(safe-area-inset-top));
   left: max(12px, env(safe-area-inset-left));
   min-height: 44px;
-  font-size: clamp(21px, 1.7vw, 27px);
+  font-size: clamp(27px, 2.2vw, 35px);
 }
 
 /* What each moment offers. */
@@ -1427,7 +1431,7 @@ body {
   width: 76px;
   height: 88px;
   padding: 0;
-  color: #ffd67e;
+  color: #f8cd74;
   transform: translate(-50%, -50%);
   transition: opacity 0.4s ease;
 }
@@ -1470,7 +1474,7 @@ body {
 
 .reader .leave-next {
   visibility: hidden;
-  font-size: clamp(24px, 2vw, 31px);
+  font-size: clamp(27px, 2.4vw, 37px);
 }
 
 .pond[data-paper="reading"] .reader[data-end] .leave-next {
@@ -1521,87 +1525,30 @@ body {
   }
 }
 
-/* The little things to do: golden words that hardly move. */
+/* The little things to do: golden words on the water. The pond moves them, this far each way. */
 .things {
-  --drift-x: 15;
-  --drift-y: 9;
+  --drift-x: 20;
+  --drift-y: 11;
 }
 
 @media (max-width: 599px), (max-height: 599px) {
   .things {
-    --drift-x: 7;
-    --drift-y: 6;
+    --drift-x: 8;
+    --drift-y: 8;
   }
 }
 
 .words .thing {
   position: absolute;
-  min-height: 44px;
-  padding: 0 8px;
-  font-size: clamp(22px, 1.9vw, 30px);
+  min-height: 48px;
+  padding: 0 10px;
+  font-size: clamp(29px, 2.5vw, 39px);
   white-space: nowrap;
   transform: translate(-50%, -50%);
-  animation: drift-x 29s ease-in-out -11s infinite alternate;
-}
-
-.thing span {
-  display: inline-block;
-  text-decoration: inherit;
-  animation: drift-y 19s ease-in-out -7s infinite alternate;
-}
-
-.thing:nth-child(2n) {
-  animation-duration: 34s;
-  animation-direction: alternate-reverse;
-}
-
-.thing:nth-child(3n) {
-  animation-duration: 25s;
-  animation-delay: -19s;
-}
-
-.thing:nth-child(2n) span {
-  animation-duration: 23s;
-  animation-delay: -3s;
-}
-
-.thing:nth-child(3n + 1) span {
-  animation-duration: 27s;
-  animation-direction: alternate-reverse;
-}
-
-/* It holds still for whoever is about to tap it. */
-.thing:is(:hover, :focus-visible),
-.thing:is(:hover, :focus-visible) span {
-  animation-play-state: paused;
-}
-
-@keyframes drift-x {
-  from {
-    translate: calc(var(--drift-x) * -1px) 0;
-  }
-  to {
-    translate: calc(var(--drift-x) * 1px) 0;
-  }
-}
-
-@keyframes drift-y {
-  from {
-    translate: 0 calc(var(--drift-y) * -1px);
-  }
-  to {
-    translate: 0 calc(var(--drift-y) * 1px);
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .thing,
-  .thing span {
-    animation: none;
-  }
 }
 
 .words :is(.golden, .links a, .links button, .thing, .find-mine):focus-visible {
+  text-decoration: none;
   outline: 2px solid #f6eedf;
   outline-offset: 0;
   border-radius: 14px;
@@ -2069,5 +2016,51 @@ body {
 
   .words .whom button {
     min-height: min(44px, 11vh);
+  }
+}
+
+/* On a laptop or a desk the page is further away, so its smallest words are larger. */
+@media (min-width: 1000px) and (min-height: 600px) and (min-aspect-ratio: 1) {
+  .words .or-whom {
+    font-size: clamp(24px, 2.05vw, 32px);
+  }
+
+  .words .whom button {
+    font-size: clamp(30px, 2.72vw, 42px);
+  }
+
+  .words .privacy {
+    font-size: clamp(20px, 1.68vw, 26px);
+  }
+
+  .words .count {
+    left: calc(var(--aside) + 110px);
+    font-size: 24px;
+  }
+
+  .words .instead {
+    top: calc(47% + 38.2vh);
+    font-size: clamp(25px, 2.2vw, 34px);
+  }
+
+  .words .never-mind {
+    bottom: max(8px, env(safe-area-inset-bottom));
+    font-size: clamp(27px, 2.28vw, 38px);
+  }
+
+  .many {
+    font-size: max(0.84em, 18px);
+  }
+
+  .page li button > .many {
+    top: 0.79em;
+  }
+
+  .lined .fold {
+    font-size: max(calc(var(--tall) * 0.0345), 20px);
+  }
+
+  .play-foot button {
+    font-size: clamp(28px, 2.4vw, 37px);
   }
 }

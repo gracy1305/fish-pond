@@ -109,6 +109,16 @@ export class Turns {
     return this.school.koi[i];
   }
 
+  /** Somebody is looking for this koi: whatever change it was in the middle of is over now. Says whether there was one. */
+  finish(koi: Swimmer) {
+    const turn = this.turns.find((t) => this.school.koi[t.i] === koi);
+    if (!turn) return false;
+    if (turn.step === "going" || turn.step === "deep") this.school.change(turn.i, turn.art, turn.own, turn.color);
+    this.turns.splice(this.turns.indexOf(turn), 1);
+    koi.follow(null);
+    return true;
+  }
+
   /** Without movement: simply be there. */
   still({ art, color }: Koi) {
     const { fish } = this.school;

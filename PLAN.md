@@ -14,7 +14,7 @@ On a good day you leave a fish. On a bad day a fish finds you.
 - **Read letters** opens a lined sheet with two tabs: letters by subject with the number of approved ones, and little things to do. A subject opens straight away: the visitor's own letter first, then other people's (least read, then newest), then the book quotes. Nothing comes again until all have been read.
 - **Heavy, okay and good** only bring letters for "anyone at all" and eleven general quotes, and never show a subject. Heavy skips the two cheerful ones.
 - **Their own koi** swims freely with the others. "yours" shows for about 4 seconds after "find my koi", and tapping it then opens its letter.
-- **Little things to do:** let it go, feed the koi, breathe, rain, lanterns, untangle the lilies. They drift as small golden words, all six on large screens and three at a time on phones. No scores, no timers, no winning. Sound is made in code and only starts when one is opened.
+- **Little things to do:** let it go, feed the koi, breathe, rain, lanterns, untangle the lilies. They drift as golden words that shed a little gold dust, all six on large screens and three at a time on phones. No scores, no timers, no winning. Sound is made in code and only starts when one is opened.
 - **Art:** six more images (12 credits): the lined sheet, the folded paper, the paper boat, the food bowl, the skipping stone and the lantern. The folded paper and the stone are no longer used.
 
 ## 1. What the visitor sees

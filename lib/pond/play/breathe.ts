@@ -2,7 +2,7 @@ import { BORDER } from "../floating";
 import { make } from "../page-parts";
 import { PAPER } from "../sheet";
 import { near, ease, sprite } from "./bits";
-import { inside, lightOn, onWater } from "./glow";
+import { around, inside, lightOn, lit } from "./glow";
 import { note } from "./sound";
 import type { Play, Set } from "./stage";
 
@@ -13,8 +13,10 @@ const OUT = 6;
 export async function open({ stage, page, sound, say, onPage }: Set): Promise<Play> {
   await stage.load(["lantern"]);
   const { half } = stage;
-  const pool = lightOn(stage, onWater, 4.35);
+  const pool = lightOn(stage, around, 4.35);
   const paper = sprite(stage, "lantern", PAPER, 0.4, 6.6);
+  const seen = { value: 0 };
+  const lantern = lightOn(stage, lit, 6.65, { uArt: { value: stage.picture("lantern") }, uSeen: seen });
   const candle = lightOn(stage, inside, 6.7);
   const middle = { x: 0, y: 0.1 * half.y };
   const wide = half.x > half.y;
@@ -22,7 +24,7 @@ export async function open({ stage, page, sound, say, onPage }: Set): Promise<Pl
   let shown = 0;
   let time = 0;
   stage.dusk = true;
-  stage.clear({ x: 0, y: middle.y - 0.7, halfWidth: 2.1, halfHeight: 3 });
+  stage.clear({ x: 0, y: middle.y - 0.7, halfWidth: wide ? 3.1 : 2.7, halfHeight: wide ? 3.6 : 3.7 });
   const words = [make("p", "breath", { "aria-hidden": "true" }, "in"), make("p", "breath", { "aria-hidden": "true" }, "out")];
   page.append(...words);
   const place = () => {
@@ -67,17 +69,20 @@ export async function open({ stage, page, sound, say, onPage }: Set): Promise<Pl
       shown = near(shown, 1, dt, 0.9);
       const { x } = middle;
       const y = middle.y + (stage.still ? 0 : 0.02 * Math.sin(time * 0.7));
-      const [tx, ty] = stage.still ? [0, 0] : [0.04 * Math.sin(time * 0.6), 0.03 * Math.sin(time * 0.47 + 1)];
       const grown = stage.still ? 1 : 1 + 0.06 * breath;
-      paper.set(x, y, size * BORDER * grown, 0.12, ease(shown), tx, ty);
-      const light = shown * (0.34 + 0.96 * breath);
-      candle.at.set(x, y, size * (1.9 + 0.35 * breath), light);
+      // Its shadow on the water is the usual one; its paper is drawn here, as bright as the breath.
+      paper.set(x, y, size * BORDER * grown, 0, ease(shown));
+      paper.body.visible = false;
+      seen.value = ease(shown);
+      lantern.at.set(x, y, size * BORDER * grown, breath);
+      const light = shown * (0.07 + 1.13 * breath);
+      candle.at.set(x, y, size * (1.9 + 0.35 * breath), light * 0.6);
       // The light on the water reaches further as it grows.
-      pool.at.set(x, y - 0.15, size * (4 + 2.6 * breath), light * 1.15);
+      pool.at.set(x, y, size * (3.6 + 3.2 * breath), light);
     },
     dispose() {
       paper.dispose();
-      for (const { mesh } of [pool, candle]) {
+      for (const { mesh } of [pool, lantern, candle]) {
         mesh.removeFromParent();
         mesh.material.dispose();
       }

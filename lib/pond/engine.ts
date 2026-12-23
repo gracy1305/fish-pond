@@ -26,6 +26,7 @@ import { Opening, type Phase } from "./opening";
 import { Leave } from "./leave";
 import type { Letters } from "./letters";
 import { KINDS, NATURAL, type Koi } from "./kinds";
+import { Gold } from "./gold";
 import { Own, type Yours } from "./own";
 import type { Stage } from "./play/stage";
 import { inside, wider } from "./keep";
@@ -45,7 +46,7 @@ export type PondOptions = {
   /** Where each picture lives; the preview page swaps in its own. */
   art?: (file: string) => string;
   /** The page's real text, to be drawn as part of the water. */
-  words?: { root: HTMLElement; brief: boolean; letters: Letters; mail: Mail; onPhase: (phase: Phase) => void; onYours: (yours: Yours) => void; onOwn: () => void; onCalm: (calm: boolean) => void };
+  words?: { root: HTMLElement; brief: boolean; letters: Letters; mail: Mail; onPhase: (phase: Phase) => void; onYours: (yours: Yours) => void; onHas: () => void; onOwn: () => void; onCalm: (calm: boolean) => void };
 };
 
 export type Pond = {
@@ -67,6 +68,8 @@ export type Pond = {
   keepClear(texts: PageText[], choosing?: string | null): void;
   /** The visitor's own koi, when there is one. */
   own: Own | null;
+  /** The golden words, where the water moves. */
+  gold: Gold | null;
   /** The lined sheet lies over the pond, or not any more. */
   cover(on: boolean): void;
   /** What the little things to do may use, once words and letters are here. */
@@ -267,7 +270,9 @@ export async function createPond(canvas: HTMLCanvasElement, options: PondOptions
       ? new Post(school, letterSheet!, letters, pads, mail ?? null, turns, scene, picture, shared, square, envelope)
       : null;
   const leave = post && new Leave(school, letterSheet!, letters!, post, turns, pads, (name) => textures.get(name), scene, strip, shared, square, envelope);
-  const own = post && new Own(school, post);
+  const own = post && new Own(school, post, turns, () => plantsIn(half.x, half.y));
+  if (own) own.onHas = () => options.words!.onHas();
+  const gold = words && !options.still ? new Gold(options.words!.root, canvas, scene, shared, (x, y) => ripple(x, y, 1, true)) : null;
   if (leave) leave.onSettled = (koi) => own!.has(koi);
   /** Someone who left a koi has come back: it swims out from under the pads to meet them. */
   let met = false;
@@ -316,7 +321,14 @@ export async function createPond(canvas: HTMLCanvasElement, options: PondOptions
     typical += (seconds - typical) * 0.03;
     settled++;
     if (settled < 90 || typical < 1 / 40) return;
-    // First fewer small ripples, then a softer picture. Never fewer koi.
+    // The gold dust goes first.
+    if (gold && !gold.sparse) {
+      gold.sparse = true;
+      settled = 0;
+      typical = 1 / 60;
+      return;
+    }
+    // Then fewer small ripples, then a softer picture. Never fewer koi.
     if (!light.simple) {
       light.simple = true;
       light.resize(half.x, half.y, true);
@@ -365,6 +377,8 @@ export async function createPond(canvas: HTMLCanvasElement, options: PondOptions
     if (shoal) shoal.scale = clamp(halfW / 5.3, 0.8, 1);
     post?.resize(halfW, halfH);
     leave?.resize(halfW, halfH);
+    own?.resize();
+    gold?.layout(halfW, halfH);
     turns.resize(halfW, halfH);
     keepClear();
     opening?.resize(halfW, halfH);
@@ -403,6 +417,7 @@ export async function createPond(canvas: HTMLCanvasElement, options: PondOptions
     school.update(dt * slow);
     light.update(dt);
     words?.update(dt);
+    if (warm) gold?.update(dt);
     if (warm && playing) stage?.onTick?.(dt);
     shoal?.update(dt);
     if (warm) {
@@ -652,6 +667,7 @@ export async function createPond(canvas: HTMLCanvasElement, options: PondOptions
     opening,
     leave,
     own,
+    gold,
     half,
     stage,
     plants: () => plantsIn(half.x, half.y).map(({ x, y, reach }) => ({ x: (x / half.x + 1) / 2, y: (1 - y / half.y) / 2, wide: reach / half.x / 2, tall: reach / half.y / 2 })),
@@ -676,6 +692,7 @@ export async function createPond(canvas: HTMLCanvasElement, options: PondOptions
       [...views, ...smallViews].forEach((v) => v.dispose());
       light.dispose();
       words?.dispose();
+      gold?.dispose();
       post?.dispose();
       leave?.dispose();
       cancelAnimationFrame(quiet);

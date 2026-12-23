@@ -1,4 +1,4 @@
-import { Mesh, ShaderMaterial, Vector4 } from "three";
+import { Mesh, ShaderMaterial, Vector4, type IUniform } from "three";
 import { overlay } from "../koi";
 import { waterChunk } from "../water";
 import type { Stage } from "./stage";
@@ -41,9 +41,38 @@ export const inside = /* glsl */ `
   }
 `;
 
-export const lightOn = (stage: Stage, fragmentShader: string, order: number) => {
+/** Warm light on the water, as far on every side, moving only as the water does. */
+export const around = /* glsl */ `
+  precision highp float;
+  varying vec2 vPond, vAway;
+  uniform vec4 uAt;
+  ${waterChunk}
+  void main() {
+    float d = length(vAway + bend(vPond) * 0.25);
+    d *= 1.0 + 0.035 * sin(vPond.x * 5.0 + uTime * 0.7) * sin(vPond.y * 4.3 - uTime * 0.6);
+    float a = (0.30 * exp(-d * d * 9.0) + 0.17 * exp(-d * d * 2.8)) * (1.0 - smoothstep(0.6, 1.0, length(vAway)));
+    gl_FragColor = vec4(vec3(1.0, 0.64, 0.29) * a * uAt.w, 0.0);
+  }
+`;
+/** The lantern itself: only just lit, or its paper full of light. */
+export const lit = /* glsl */ `
+  precision highp float;
+  varying vec2 vPond, vAway;
+  uniform vec4 uAt;
+  uniform sampler2D uArt;
+  uniform float uSeen;
+  void main() {
+    vec4 art = texture2D(uArt, vAway * 0.5 + 0.5);
+    float d = length(vAway);
+    vec3 dim = art.rgb * vec3(0.40, 0.36, 0.37);
+    vec3 bright = art.rgb * vec3(1.13, 0.99, 0.84) + vec3(0.20, 0.10, 0.05) * art.a * exp(-d * d * 3.2);
+    gl_FragColor = vec4(min(mix(dim, bright, uAt.w), vec3(art.a)), art.a) * uSeen;
+  }
+`;
+
+export const lightOn = (stage: Stage, fragmentShader: string, order: number, more: Record<string, IUniform> = {}) => {
   const own = { uAt: { value: new Vector4() } };
-  const mesh = new Mesh(stage.square, new ShaderMaterial({ ...overlay, uniforms: { ...stage.shared, ...own }, vertexShader: vertex, fragmentShader }));
+  const mesh = new Mesh(stage.square, new ShaderMaterial({ ...overlay, uniforms: { ...stage.shared, ...own, ...more }, vertexShader: vertex, fragmentShader }));
   mesh.renderOrder = order;
   mesh.frustumCulled = false;
   stage.scene.add(mesh);

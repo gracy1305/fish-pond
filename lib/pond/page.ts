@@ -261,7 +261,8 @@ export async function openPage(root: HTMLElement, options: PageOptions = {}) {
   find(".words").append(yours, findMine);
   signal.addEventListener("abort", () => [yours, findMine].forEach((e) => e.remove()));
   const mine = () => {
-    root.toggleAttribute("data-mine", !!mail.own);
+    // Only when there is a koi to find: its picture may still be on its way.
+    root.toggleAttribute("data-mine", water() ? !!mail.own && !!pond?.own?.swimmer : !!mail.own);
     findMine.textContent = pond && !still ? "find my koi" : "my letter";
   };
   /** How many strangers have opened it. Nobody hears about none. */
@@ -298,6 +299,7 @@ export async function openPage(root: HTMLElement, options: PageOptions = {}) {
   findMine.addEventListener("click", () => {
     const moving = water();
     if (!moving) return openMine();
+    pond?.gold?.ring(findMine);
     if (reading()) putAway();
     // It comes to the middle, so the question makes way.
     if (phase() !== "gone") moving.dismiss();
@@ -348,7 +350,7 @@ export async function openPage(root: HTMLElement, options: PageOptions = {}) {
   // The little things to do: golden words on the water, and one at a time can be opened.
   let playing: Playing | null = null;
   let ear: AudioContext | null = null;
-  const golden = goldenOn(root, { play: (thing) => void play(thing), onMove: () => clear(), signal });
+  const golden = goldenOn(root, { play: (thing, button) => touch(thing, button), onMove: () => clear(), signal });
   /** Everything else that can be on the page together with them, wherever it will be. */
   const place = () => {
     if (!pond?.stage) return;
@@ -371,6 +373,32 @@ export async function openPage(root: HTMLElement, options: PageOptions = {}) {
     texts.push({ left: 0, right: 190, top: 0, bottom: 62 });
     if (toggle) texts.push({ left: page.width - 104, right: page.width, top: page.height - 72, bottom: page.height });
     golden.place(pond.plants(), texts);
+    pond.gold?.read();
+  };
+  /** A golden word comes apart first, and then what it stands for opens. */
+  const touch = (thing: Thing, button: HTMLElement) => {
+    if (!pond?.stage || leaving.on || root.dataset.play || find(".words").inert) return;
+    const keys = byKeys;
+    listen();
+    const wait = pond.gold?.dissolve(button) ?? 0;
+    if (!wait) return void play(thing);
+    // On its way here in the meantime.
+    void import("./play").catch(() => {});
+    find(".words").inert = true;
+    later(wait, () => {
+      find(".words").inert = false;
+      byKeys = keys;
+      void play(thing);
+    });
+  };
+  /** Sound may only begin from a tap or a key, which is now. */
+  const listen = () => {
+    try {
+      ear ??= new AudioContext();
+      void ear.resume().catch(() => {});
+    } catch {
+      ear = null;
+    }
   };
   const calm = (on: boolean) => root.toggleAttribute("data-calm", on);
   const play = async (thing: Thing) => {
@@ -379,13 +407,7 @@ export async function openPage(root: HTMLElement, options: PageOptions = {}) {
     root.dataset.play = thing;
     waits();
     find(".words").inert = true;
-    // Sound may only begin from a tap or a key, which is now.
-    try {
-      ear ??= new AudioContext();
-      void ear.resume().catch(() => {});
-    } catch {
-      ear = null;
-    }
+    listen();
     const moving = water();
     if (phase() !== "gone") (moving ?? plain).dismiss();
     if (!moving) {
@@ -516,9 +538,40 @@ export async function openPage(root: HTMLElement, options: PageOptions = {}) {
     if (ready && !water()) calm(!!pond && !leave && !play && !letter && !(phase() === "gone" && mood !== "asked" && !("links" in root.dataset)));
     pond?.keepClear(textsOn(root, !water(), golden.room), leaving.kind);
   };
+  // The golden words that are part of the water, and when each of them is there.
+  const gilded = (made: Pond) => {
+    const { gold } = made;
+    if (!gold) return;
+    const main = [find(".leave-one"), find(".read-letters")];
+    gold.show = (button) => {
+      const { leave, play, letter, paper } = root.dataset;
+      if (leave || play || paper) return false;
+      if (main.includes(button)) return !mainLinks.hasAttribute("data-away");
+      if (letter === "open") return false;
+      return button === findMine ? root.hasAttribute("data-mine") : root.hasAttribute("data-calm") && button.hasAttribute("data-out");
+    };
+    gold.take(golden.buttons, [...main, findMine]);
+    root.dataset.gold = "";
+    for (const button of [...golden.buttons, ...main, findMine]) {
+      const on = () => gold.over(button, true);
+      const off = () => gold.over(button, button.matches(":focus-visible"));
+      button.addEventListener("pointerenter", on, { signal });
+      button.addEventListener("pointerdown", on, { signal });
+      button.addEventListener("pointerleave", off, { signal });
+      button.addEventListener("pointercancel", off, { signal });
+      button.addEventListener("focus", () => button.matches(":focus-visible") && on(), { signal });
+      button.addEventListener("blur", () => gold.over(button, false), { signal });
+    }
+  };
+  let low = false;
   const watch = new MutationObserver(() => {
     settle();
     clear();
+    // The two links have moved.
+    if (low !== root.hasAttribute("data-low")) {
+      low = !low;
+      pond?.gold?.read();
+    }
     // Looking may have changed what is being watched, but only for that moment.
     watch.takeRecords();
   });
@@ -561,7 +614,7 @@ export async function openPage(root: HTMLElement, options: PageOptions = {}) {
       still,
       seed: options.seed,
       art: options.art,
-      words: { root, brief, letters, mail, onPhase: show, onYours, onOwn: openMine, onCalm: calm },
+      words: { root, brief, letters, mail, onPhase: show, onYours, onHas: () => mine(), onOwn: openMine, onCalm: calm },
     });
     pond = made;
     if (closed) {
@@ -571,6 +624,7 @@ export async function openPage(root: HTMLElement, options: PageOptions = {}) {
     pond.setMode(mode);
     clear();
     if (!still) root.dataset.words = "water";
+    gilded(made);
     if (!options.manual) pond.start();
     canvas.dataset.ready = "";
     mine();

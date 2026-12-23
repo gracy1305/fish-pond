@@ -102,6 +102,8 @@ export class Swimmer {
   shown = 1;
   /** The same as sunk, but for going under what must stay clear. */
   dive = 0;
+  /** Something else moves it just now, step by step, with ride. */
+  ridden = false;
   private guide: Guide | null = null;
   private along = 0;
 
@@ -208,6 +210,13 @@ export class Swimmer {
   invite() {
     this.lastMiddle = this.time - 60;
     this.goalEnds = 0;
+  }
+
+  /** Swim off somewhere else, after having been still. */
+  setOff() {
+    this.mood = "swim";
+    this.moodEnds = this.time + 6;
+    this.goalEnds = this.nextPlan = this.wound = 0;
   }
 
   /** Clear water between the koi and the screen's edge, so fins and tail stay in view. */
@@ -420,7 +429,7 @@ export class Swimmer {
     const pull = scared ? 4 : this.curious ? 4.5 : this.turnBack === "no" ? 1.9 : 5;
     let best = -Infinity;
 
-    const rooms = (company.keep?.room ?? []).map((r) => wider(r, L * 0.38));
+    const rooms = (company.keep?.room ?? []).map((r) => wider(r, L * 0.28));
     if (company.clearing) rooms.push(company.clearing);
     // Rather than go round and round between the words, it slips under one.
     const bother = 1 - 0.9 * smooth(Math.abs(this.wound), 4, 7);

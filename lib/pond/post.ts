@@ -250,6 +250,21 @@ export class Post {
     this.hurried = true;
   }
 
+  /** Someone looks for their own koi: a letter on its way waits, and comes once they have seen it. */
+  aside(on: boolean) {
+    if (on && !this.set && (this.stage === "coming" || this.stage === "opening")) {
+      if (this.stage === "opening") this.kept = this.gift;
+      this.free();
+      this.from?.leave();
+      this.letter.set(0, 0, 1, 0, 0);
+      this.enter("waiting");
+    }
+    this.set = on;
+  }
+  private set = false;
+  /** The letter that was already opening when it was set aside. */
+  private kept: Gift | null = null;
+
   /** Give the water to someone leaving a koi, and take it back after. */
   pause(on: boolean) {
     this.paused = on;
@@ -332,7 +347,7 @@ export class Post {
 
   begin(choice: Manner) {
     this.choice = choice;
-    this.mine = null;
+    this.mine = this.kept = null;
     this.mood = { heavy: -1, okay: 0, good: 1, asked: 0 }[choice];
     this.school.tempo = { heavy: 0.72, okay: 1, good: 1.14, asked: 1 }[choice];
     this.page.mood(choice);
@@ -428,7 +443,7 @@ export class Post {
   /** Who may come on a heavy day: the gentle ones, near the surface. */
   private get gentle(): Swimmer[] {
     const { koi, fish } = this.school;
-    return koi.filter((k, i) => k !== this.school.kohaku && fish[i].art !== "ogon" && k.length > 2.1 && k.depth < 0.7);
+    return koi.filter((k, i) => k !== this.school.kohaku && !fish[i].own && fish[i].art !== "ogon" && k.length > 2.1 && k.depth < 0.7);
   }
 
   /** Where it waits beside the open sheet, with its lotus on the far side from the words. */
@@ -454,7 +469,8 @@ export class Post {
   private arrive() {
     const { heavy } = this;
     // The koi someone left brings the letter they chose.
-    this.gift = this.nextGift();
+    this.gift = this.kept ?? this.nextGift();
+    this.kept = null;
     const bearer = this.gift && this.turns.now(this.gift.koi);
     if (!bearer) this.gift = null;
     this.waited = 0;
@@ -535,6 +551,7 @@ export class Post {
     const quick = dt * this.haste;
     this.clock += quick * (this.stage === "out" && choice ? PACE[choice] : 1);
     if (this.since >= 0) this.since += dt;
+    if (this.set && this.stage === "waiting") this.clock = 0;
     if (this.stage === "waiting" && choice && this.clock > WAIT[choice] && !this.late(dt)) this.arrive();
     const left = this.lead();
     if (this.stage === "coming" && choice) {
@@ -553,7 +570,9 @@ export class Post {
     this.quiet = counts && !reading ? this.quiet + dt : this.stage === "none" ? this.quiet : 0;
 
     // Asked for another: on an okay day, the next bud there is.
-    if (this.more && this.stage === "none" && choice === "okay") {
+    if (this.set) {
+      // First things first.
+    } else if (this.more && this.stage === "none" && choice === "okay") {
       this.nextBud = Math.min(this.nextBud, 0);
       const ready = this.carriers.findIndex((c) => c.lotus.shown > 0.7);
       if (ready >= 0) {
@@ -600,7 +619,7 @@ export class Post {
 
   /** On an okay day a few koi always have a bud beside them. */
   private tend(dt: number) {
-    if (this.paused) return;
+    if (this.paused || this.set) return;
     this.nextBud -= dt;
     if (this.nextBud <= 0 && this.carriers.length < 3 && !this.late(dt)) {
       this.nextBud = this.carriers.length < 2 ? 0.8 : 6;

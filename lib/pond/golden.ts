@@ -23,10 +23,10 @@ const grow = (b: Box, by: number): Box => ({ left: b.left - by, right: b.right +
  * The little things to do, as small golden words. Each has its own water, large enough to drift in,
  * so that none ever comes near another, near any other words, or over a plant. Koi swim round them.
  */
-export function goldenOn(root: HTMLElement, around: { play: (thing: Thing) => void; onMove: () => void; signal: AbortSignal }) {
+export function goldenOn(root: HTMLElement, around: { play: (thing: Thing, button: HTMLElement) => void; onMove: () => void; signal: AbortSignal }) {
   const { signal } = around;
   const words = THINGS.map(({ id, name }) => {
-    const button = make("button", "thing", { "data-thing": id, click: () => around.play(id) }, make("span", "", {}, name));
+    const button = make("button", "thing", { "data-thing": id, click: (e) => around.play(id, e.currentTarget as HTMLElement) }, make("span", "", {}, name));
     return { id, button, box: null as Box | null };
   });
   const group = make("div", "things", { role: "group", "aria-label": "Little things to do" }, ...words.map((w) => w.button));
@@ -91,6 +91,7 @@ export function goldenOn(root: HTMLElement, around: { play: (thing: Thing) => vo
 
   return {
     place,
+    buttons: words.map((w) => w.button as HTMLElement),
     /** Where they are just now, as shares of the page. */
     get room(): Box[] {
       const { clientWidth: W, clientHeight: H } = root;

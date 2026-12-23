@@ -64,7 +64,7 @@ export function paperOn(root: HTMLElement, opener: HTMLElement, around: Around) 
     SUBJECTS.forEach(({ id }, i) => {
       const n = mail.letters[id] ?? 0;
       const own = mail.ownAbout(id).length > 0;
-      counts[i].textContent = own && !n ? "yours" : `${own ? "yours + " : ""}${n} ${n === 1 ? "letter" : "letters"}`;
+      counts[i].textContent = [own ? "yours" : "", n ? `${n} ${n === 1 ? "letter" : "letters"}` : ""].filter(Boolean).join(" + ");
     });
   const read = (subject: string, from: HTMLElement) => {
     line = from;

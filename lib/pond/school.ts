@@ -185,22 +185,22 @@ export class School {
   private under = new Set<Swimmer>();
 
   update(dt: number) {
-    for (const k of this.koi) k.update(k.guided ? dt : dt * this.tempo, this.company);
+    for (const k of this.koi) if (!k.ridden) k.update(k.guided ? dt : dt * this.tempo, this.company);
     this.look -= dt;
     if (this.look <= 0) {
       // They swim round words. Should one still come too close, it goes deep until it is past.
       this.look = 0.12;
       for (const k of this.koi) {
-        const by = this.under.has(k) ? 0.12 : 0.06;
+        const by = this.under.has(k) ? 0.16 : 0.1;
         // Going deep takes a moment, so it looks where it will be by then.
         const [x, y] = [k.velocityX, k.velocityY];
-        if (!k.guided && this.keep.texts.some((t) => t.seen && (k.over(t, by) || k.over({ ...t, x: t.x - x, y: t.y - y }, by)))) this.under.add(k);
+        if (!k.guided && !k.ridden && this.keep.texts.some((t) => t.seen && (k.over(t, by) || k.over({ ...t, x: t.x - x, y: t.y - y }, by)))) this.under.add(k);
         else this.under.delete(k);
       }
     }
     this.koi.forEach((k, i) => {
       const down = this.under.has(k) || (k !== this.away.but && this.away.kinds.includes(this.fish[i].art));
-      k.dive = clamp(k.dive + (down ? dt / 0.7 : -dt / 1.6), 0, 1);
+      k.dive = clamp(k.dive + (down ? dt / 0.6 : -dt / 1.6), 0, 1);
     });
   }
 }

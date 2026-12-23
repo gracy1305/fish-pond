@@ -87,10 +87,12 @@ Vercel puts the branch called `main` online. At the moment `main` holds only a s
 
 ## Part 4. Check that it works
 
-1. Open your new address. Click **leave a koi for someone** and send one.
-2. In Supabase, open **Table Editor**, then `koi`. Your koi is there: which koi, which color, which quote and when. Its `state` is `shown`, because our own quotes need no approval.
-3. Open the site in a private window, or on another device, and answer **good**. The letter should say **left by a stranger**.
-4. Leave another koi, and this time write something. In the table its `state` is `waiting`. It reaches nobody until you approve it, as described below.
+1. Open your new address. Click **leave a koi for someone**. Choose a koi, then a color, then **anyone at all**. Write a few words and click **send it**.
+2. In Supabase, open **Table Editor**, then `koi`. Your koi is in the only row: which koi, which color, your words in `note`, and when. Its `state` is `waiting`, so nobody else can see it yet.
+3. Double-click `waiting`, choose `shown` and save. You have just approved your first letter.
+4. Open the site in a private window, or on another device, and answer **good**. A koi brings your letter, and under it you see **left by a stranger**.
+5. Back in your own window, click **find my koi**. Your koi comes to the middle, with **yours** under it.
+6. Was it only a test? In the table, tick the box at the start of its row and choose **Delete**, so the pond opens without it.
 
 **If your koi is not in the table:**
 
@@ -132,7 +134,7 @@ If the list is empty, nothing is waiting. The pond is fine without you: until yo
 
 ### Which letter comes first
 
-Under each subject, letters by people come before book quotes. Those read least often come first, and among equals the newest. Nobody sees one twice until they have seen them all. The number beside a subject counts only the letters you have approved, so in the beginning it says “0 letters” and the quotes are there to read.
+Under each subject, letters by people come before book quotes. Those read least often come first, and among equals the newest. Nobody sees one twice until they have seen them all. The number beside a subject counts only the letters you have approved, so in the beginning there is no number at all, and the quotes are there to read. It appears with the first letter you approve.
 
 ### Reported letters
 
