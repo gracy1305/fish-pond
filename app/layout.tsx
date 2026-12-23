@@ -1,7 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import "./globals.css";
 
-const title = "Fish Pond";
+const title = "someone will find it";
 const description = "A kind little community space. On a good day you leave a fish. On a bad day a fish finds you.";
 
 // The icon and the sharing image are the picture files beside this one.

@@ -4,7 +4,7 @@ import type { Point } from "./way";
 /** A patch of water to leave free. */
 export type Clearing = { x: number; y: number; halfWidth: number; halfHeight: number };
 /** One word, link or arrow; seen once it is really on the screen. */
-export type Text = Clearing & { seen: boolean; arrow?: string };
+export type Text = Clearing & { seen: boolean };
 
 /** How far inside the clearing a point is; 0 outside it. */
 export const inside = (c: Clearing, x: number, y: number) =>

@@ -1,4 +1,4 @@
-# Fish Pond
+# someone will find it
 
 A kind little community space. On a good day you leave a fish. On a bad day a fish finds you.
 

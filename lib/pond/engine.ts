@@ -67,7 +67,7 @@ export type Pond = {
   dispose(): void;
 };
 
-export type PageText = { left: number; right: number; top: number; bottom: number; seen: boolean; arrow?: string };
+export type PageText = { left: number; right: number; top: number; bottom: number; seen: boolean };
 
 const STEP = 1 / 60;
 /** 1 would just cover the water; larger makes the stones larger. */
@@ -113,9 +113,11 @@ export async function createPond(canvas: HTMLCanvasElement, options: PondOptions
   const picture = (name: string) => textures.get(name) as Texture;
   let disposed = false;
   /** The other koi someone may leave come later, so they never hold up the pond. */
+  const wanted = KINDS.map((k) => k.art);
   const loadRest = async () => {
-    for (const { art: name } of KINDS) {
-      if (textures.has(name) || disposed) continue;
+    while (wanted.length && !disposed) {
+      const name = wanted.shift() as string;
+      if (textures.has(name) && textures.has(`${name}-shadow`)) continue;
       const once = () => Promise.all([load(`${name}-shadow`, false), load(name, true)]);
       // A dropped connection gets a second and a third try.
       for (const pause of [0, 3, 12]) {
@@ -129,6 +131,13 @@ export async function createPond(canvas: HTMLCanvasElement, options: PondOptions
       }
       news();
     }
+  };
+  let idle = true;
+  const rest = async () => {
+    idle = false;
+    // Two at a time.
+    await Promise.all([loadRest(), loadRest()]);
+    idle = true;
   };
   const floor = picture("floor");
   floor.wrapS = floor.wrapT = MirroredRepeatWrapping;
@@ -247,7 +256,7 @@ export async function createPond(canvas: HTMLCanvasElement, options: PondOptions
   let kind: string | null = null;
   const keepClear = () => {
     school.keep.set(
-      texts.map(({ left, right, top, bottom, seen, arrow }) => ({ x: (left + right - 1) * half.x, y: (1 - top - bottom) * half.y, halfWidth: (right - left) * half.x, halfHeight: (bottom - top) * half.y, seen, arrow })),
+      texts.map(({ left, right, top, bottom, seen }) => ({ x: (left + right - 1) * half.x, y: (1 - top - bottom) * half.y, halfWidth: (right - left) * half.x, halfHeight: (bottom - top) * half.y, seen })),
       half,
     );
     if (!options.still) return;
@@ -456,7 +465,18 @@ export async function createPond(canvas: HTMLCanvasElement, options: PondOptions
   // Ready before they are needed, so nothing stutters when someone answers.
   renderer.compile(scene, camera);
   if (mail) mail.onNews = news;
-  if (leave) void loadRest();
+  if (leave) {
+    // Someone is waiting for this one, so it comes before the others.
+    leave.onWant = (name) => {
+      const at = wanted.indexOf(name);
+      if (at > 0) wanted.unshift(...wanted.splice(at, 1));
+      else if (at < 0 && !textures.has(name)) {
+        wanted.push(name);
+        if (idle) void rest();
+      }
+    };
+    void rest();
+  }
   opening?.begin();
 
   return {

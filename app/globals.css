@@ -338,7 +338,7 @@ body {
 .words :is(.this-one, .send-one) {
   top: calc(47% + 30.5vh);
   left: 50%;
-  min-height: 52px;
+  min-height: 48px;
   padding: 0 20px;
   font-size: clamp(34px, 3.1vw, 48px);
   line-height: 1.1;
@@ -346,7 +346,61 @@ body {
 }
 
 .words .this-one {
-  top: calc(47% + 22.5vh);
+  top: calc(47% + 21.5vh);
+}
+
+/* All ten koi, small and quiet. The one in the middle is the brightest. */
+.leaving .row {
+  position: absolute;
+  bottom: max(68px, calc(58px + env(safe-area-inset-bottom)));
+  left: 50%;
+  display: flex;
+  justify-content: center;
+  width: min(560px, 100vw - 12px);
+  transform: translateX(-50%);
+  visibility: hidden;
+  opacity: 0;
+  transition: opacity 1.4s ease, visibility 0s 1.4s;
+}
+
+.words .row button {
+  position: relative;
+  flex: 1 1 0;
+  min-width: 0;
+  height: 80px;
+  padding: 0;
+}
+
+.row img {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 66px;
+  filter: drop-shadow(-3px 0 3px rgb(2 32 40 / 50%));
+  transform: translate(-50%, -54%) rotate(-90deg);
+  transition: transform 0.5s ease;
+}
+
+.row button[aria-pressed="true"] img {
+  transform: translate(-50%, -54%) rotate(-90deg) scale(1.12);
+}
+
+.row button[aria-pressed="true"]::after {
+  position: absolute;
+  bottom: 0;
+  left: 50%;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: #f6eedf;
+  content: "";
+  transform: translateX(-50%);
+}
+
+.words .row button:focus-visible {
+  outline: 2px solid #f6eedf;
+  outline-offset: -3px;
+  border-radius: 14px;
 }
 
 .words .never-mind {
@@ -358,24 +412,25 @@ body {
   transform: translateX(-50%);
 }
 
+/* The arrows stand beside the name, below the water the koi swim through, so nothing ever hides them. */
 .words .turn {
-  top: 47%;
-  left: calc(50% - 29vw);
-  width: 60px;
-  height: 84px;
+  top: calc(47% + 18.6vh);
+  left: calc(50% - max(150px, 11.5vw));
+  width: 88px;
+  height: 88px;
   padding: 0;
   transform: translate(-50%, -50%);
 }
 
 .words .turn.after {
-  left: calc(50% + 29vw);
+  left: calc(50% + max(150px, 11.5vw));
 }
 
 .turn svg {
-  width: 20px;
+  width: 30px;
   fill: none;
   stroke: currentcolor;
-  stroke-width: 1.6;
+  stroke-width: 2.2;
   stroke-linecap: round;
   stroke-linejoin: round;
   filter: drop-shadow(0 1px 4px rgb(2 32 40 / 80%));
@@ -426,16 +481,22 @@ body {
   }
 
   .words .this-one {
-    top: calc(47% + 12vh);
+    top: calc(47% + 12.5vh);
   }
 
   .words .turn {
-    left: 26px;
-    width: 48px;
+    top: calc(47% + 9.4vh);
+    left: 58px;
+    width: 76px;
+    height: 80px;
   }
 
   .words .turn.after {
-    left: calc(100% - 26px);
+    left: calc(100% - 58px);
+  }
+
+  .leaving .row {
+    bottom: calc(13.5vh + 52px);
   }
 
   .words .never-mind {
@@ -545,8 +606,12 @@ body {
 }
 
 /* First the letter folds away and the middle clears. */
-.pond[data-leave="koi"] :is(.koi-name, .turn, .this-one) {
+.pond[data-leave="koi"] :is(.turn, .this-one) {
   transition-delay: 1.7s;
+}
+
+.pond[data-leave="koi"] .koi-name {
+  transition: opacity 0.6s ease;
 }
 
 .pond:is([data-leave="koi"], [data-leave="letter"]) .leaving button {
@@ -574,11 +639,26 @@ body {
   }
 }
 
-/* An arrow slips away while a koi swims past it. It can still be pressed. */
-.pond[data-passing~="before"] .leaving .turn.before,
-.pond[data-passing~="after"] .leaving .turn.after {
+/* Between two koi there is no name to give. */
+.pond[data-leave="koi"][data-between] .koi-name {
   opacity: 0;
-  transition: opacity 0.35s ease;
+  transition: opacity 0.3s ease;
+}
+
+.pond[data-leave="koi"] .leaving .row {
+  visibility: visible;
+  opacity: 1;
+  transition: opacity 1.4s ease 2s;
+}
+
+.pond[data-leave="koi"] .row button {
+  visibility: visible;
+  opacity: 0.78;
+  transition: opacity 0.5s ease;
+}
+
+.pond[data-leave="koi"] .row button:is(:hover, [aria-pressed="true"]) {
+  opacity: 1;
 }
 
 .pond[data-leave] .leaving .turn {

@@ -41,7 +41,7 @@ function textsOn(root: HTMLElement, still: boolean): PageText[] {
   const { phase, leave, links } = root.dataset;
   let names: string[] = [];
   let seen = true;
-  if (leave === "koi") names = [".koi-name", ".this-one", ".before", ".after", ".never-mind"];
+  if (leave === "koi") names = [".koi-name", ".this-one", ".before", ".after", ".row", ".never-mind"];
   else if (leave === "letter") names = [".send-one", ".before", ".after", ".never-mind"];
   else if (leave) names = [".found"];
   else if (phase === "resting") names = [".again"];
@@ -60,15 +60,14 @@ function textsOn(root: HTMLElement, still: boolean): PageText[] {
   const page = root.getBoundingClientRect();
   const range = document.createRange();
   const texts = [...root.querySelectorAll(names.join())].map((e) => {
-    const arrow = e.matches(".before") ? "before" : e.matches(".after") ? "after" : undefined;
     range.selectNodeContents(e);
-    const r = (e.matches(".koi-picture, .letter") ? e : (e.querySelector("svg") ?? range)).getBoundingClientRect();
-    return { left: r.left, right: r.right, top: r.top, bottom: r.bottom, width: r.width, arrow };
+    const r = (e.matches(".koi-picture, .letter, .row") ? e : (e.querySelector("svg") ?? range)).getBoundingClientRect();
+    return { left: r.left, right: r.right, top: r.top, bottom: r.bottom, width: r.width };
   });
   if (names[0] === ".links > *" && !seen) delete root.dataset.links;
   return texts
     .filter((r) => r.width > 0)
-    .map((r) => ({ left: (r.left - page.left) / page.width, right: (r.right - page.left) / page.width, top: (r.top - page.top) / page.height, bottom: (r.bottom - page.top) / page.height, seen, arrow: r.arrow }));
+    .map((r) => ({ left: (r.left - page.left) / page.width, right: (r.right - page.left) / page.width, top: (r.top - page.top) / page.height, bottom: (r.bottom - page.top) / page.height, seen }));
 }
 
 /** Joins the page's real text and buttons to the pond behind them. */

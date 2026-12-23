@@ -2,6 +2,7 @@ import type { Leave } from "./leave";
 import { KINDS } from "./kinds";
 import type { Letters } from "./letters";
 import type { Left, Mail } from "./mail";
+import { make } from "./page-parts";
 import { QUOTES } from "./quotes";
 
 /** How long the last words stay when nothing moves, in seconds. */
@@ -41,6 +42,10 @@ export function leavingOn(root: HTMLElement, around: Around) {
   let koi = 0;
   let quote = 0;
   let timer = 0;
+  /** The kind in the middle that everyone can see; its name is the one below it. */
+  let seen: string | null = null;
+  /** "This one" was pressed while the koi was still swimming in: it is chosen as soon as it is there. */
+  let soon = false;
   /** What became of the koi just sent; usually known long before the words come. */
   let fate: Left | null = null;
 
@@ -53,11 +58,43 @@ export function leavingOn(root: HTMLElement, around: Around) {
     before.ariaLabel = `the ${what} before`;
     after.ariaLabel = `the next ${what}`;
   };
+  // All ten, small, to tap directly.
+  const small = KINDS.map(({ art, name }, i) =>
+    make("button", "", { "aria-label": name, click: () => pick(i) }, make("img", "", { src: around.art(`${art}-small.webp`), alt: "", draggable: "false", decoding: "async" })),
+  );
+  const row = make("div", "row", { role: "group", "aria-label": "All ten koi" }, ...small);
+  find(".leaving").insertBefore(row, find(".never-mind"));
+  signal.addEventListener("abort", () => row.remove());
+
+  /** This koi is in the middle now, or none is just yet. */
+  const centre = (art: string | null) => {
+    seen = art;
+    root.toggleAttribute("data-between", art === null);
+    if (art) name.textContent = KINDS.find((k) => k.art === art)?.name ?? "";
+    if (art && soon && art === KINDS[koi].art) choose();
+  };
   const showKoi = () => {
     const kind = KINDS[koi];
-    name.textContent = kind.name;
-    if (!water()) picture.src = around.art(`${kind.art}.webp`);
-    water()?.show(kind.art);
+    small.forEach((b, i) => b.setAttribute("aria-pressed", String(i === koi)));
+    soon = false;
+    if (water()) return water()?.show(kind.art);
+    picture.src = around.art(`${kind.art}.webp`);
+    centre(kind.art);
+  };
+  const pick = (i: number) => {
+    if (step !== "koi" || i === koi) return;
+    koi = i;
+    showKoi();
+  };
+  /** The one that can be seen, whichever was asked for since. */
+  const choose = () => {
+    if (step !== "koi") return;
+    if (!seen) return void (soon = true);
+    koi = KINDS.findIndex((k) => k.art === seen);
+    go("letter");
+    if (water()) water()?.choose(QUOTES[quote]);
+    else letters.put(QUOTES[quote]);
+    focus(".send-one");
   };
   const round = (at: number, by: number, all: unknown[]) => (at + by + all.length) % all.length;
   const turn = (by: 1 | -1) => {
@@ -107,7 +144,8 @@ export function leavingOn(root: HTMLElement, around: Around) {
     if (moving) {
       moving.onSaid = said;
       moving.onDone = done;
-      moving.onPass = (arrows) => (root.dataset.passing = arrows);
+      moving.onCentre = centre;
+      centre(null);
       moving.begin(KINDS[koi].art);
     }
     showKoi();
@@ -126,13 +164,7 @@ export function leavingOn(root: HTMLElement, around: Around) {
   before.addEventListener("click", () => turn(-1), { signal });
   after.addEventListener("click", () => turn(1), { signal });
   find(".never-mind").addEventListener("click", nevermind, { signal });
-  find(".this-one").addEventListener("click", () => {
-    if (step !== "koi") return;
-    go("letter");
-    if (water()) water()?.choose(QUOTES[quote]);
-    else letters.put(QUOTES[quote]);
-    focus(".send-one");
-  }, { signal });
+  find(".this-one").addEventListener("click", choose, { signal });
   find(".send-one").addEventListener("click", () => {
     if (step !== "letter") return;
     go("sending");

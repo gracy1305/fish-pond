@@ -54,9 +54,11 @@ export class Leave {
   private random = seeded(Math.floor(Math.random() * 1e9));
   /** Told when the koi has gone under the pads, and when the words after it have gone too. */
   onSaid: () => void = () => {};
-  /** Told which arrows a koi is passing. */
-  onPass: (arrows: string) => void = () => {};
-  private passing = "";
+  /** Told which koi is the one in the middle now; null while one leaves and the next has not arrived. */
+  onCentre: (art: string | null) => void = () => {};
+  /** Asked for a picture that is not here yet. */
+  onWant: (art: string) => void = () => {};
+  private centre: string | null = null;
   onDone: () => void = () => {};
 
   constructor(
@@ -132,17 +134,28 @@ export class Leave {
   show(art: string) {
     if (this.stage !== "koi") return;
     this.want = art;
+    if (!this.art(art)) this.onWant(art);
     const { now } = this;
-    if (!now || now.art === art || !this.art(art)) return;
+    if (!now || now.art === art) return;
     // Not in view yet: it can simply be the other one. Otherwise it swims on, and the next follows.
-    if (now.koi.x - now.koi.length * 0.35 > this.half.x) return this.wear(now, art);
+    if (now.koi.x - now.koi.length * 0.35 > this.half.x && this.art(art)) return this.wear(now, art);
     this.past(now);
     this.now = null;
+  }
+
+  /** The koi in the middle is the one whose body is there, not one that is still on its way. */
+  private look() {
+    const { now } = this;
+    const here = this.stage === "koi" && !this.back && now && Math.abs(now.koi.x + 0.22 * now.koi.length) < now.koi.length * 0.42 ? now.art : null;
+    if (here === this.centre) return;
+    this.centre = here;
+    if (this.stage === "koi") this.onCentre(here);
   }
 
   /** This one, then: the blank sheet comes up beside it. */
   choose(quote: Quote) {
     if (this.stage !== "koi") return;
+    if (this.now) this.want = this.now.art;
     this.stage = "letter";
     this.clock = 0;
     this.ink = 0;
@@ -305,16 +318,6 @@ export class Leave {
     return { track, gone: 0, away: track.length * (1 - lengthOf(end.way.curve) / lengthOf(path)), side, radius };
   }
 
-  /** The arrows a koi is swimming past just now: they step aside for it. */
-  private pass() {
-    const by = this.stage === "koi" || this.stage === "letter" ? this.guests.filter((g) => g.state !== "free") : [];
-    const over = this.school.keep.texts.filter((t) => t.arrow && by.some(({ koi }) => [0, 0.25, 0.5].some((s) => koi.over({ ...t, x: t.x - koi.velocityX * s, y: t.y - koi.velocityY * s }, 0.05))));
-    const passing = over.map((t) => t.arrow).join(" ");
-    if (passing === this.passing) return;
-    this.passing = passing;
-    this.onPass(passing);
-  }
-
   update(dt: number) {
     this.time += dt;
     this.clock += dt;
@@ -323,7 +326,7 @@ export class Leave {
     // Whoever is choosing never loses sight of theirs: no other koi of that kind is about.
     const own = this.settled;
     this.school.hide(this.active ? [this.want, ...this.guests.filter((g) => g.state !== "free").map((g) => g.art)] : [], own);
-    this.pass();
+    this.look();
     if (!this.active) return;
 
     if (this.back) this.dim = Math.max(this.dim - dt / 0.8, 0);

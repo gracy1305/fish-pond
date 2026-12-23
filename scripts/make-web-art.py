@@ -141,6 +141,8 @@ for other in OTHERS:
     koi(other, 1100, {"asagi": 0.11, "platinum": 0.08, "tancho": 0.12, "shusui": 0.0}.get(other, 0.20))
 for every in ("kohaku", *OTHERS):
     shadow(every)
+    # The small ones in the row below the koi being chosen.
+    Image.open(OUT / f"{every}.webp").resize((220, 101), Image.LANCZOS).save(OUT / f"{every}-small.webp", quality=82, method=6)
 for piece, pixels in {
     "lily-pad-large": 720, "lily-pad-medium": 520, "lily-pad-small": 400,
     "lily-pad-broad": 640, "lily-pad-curled": 680, "lily-pad-fresh": 560, "lily-pad-young": 380, "lily-pad-trio": 480,
