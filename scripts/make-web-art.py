@@ -87,13 +87,28 @@ TONE = {
     "lily-pad-small": (0.90, 1.08, 0.84, 1.35), "lily-pad-broad": (0.72, 0.82, 0.84, 1.15),
     "lily-pad-curled": (0.58, 0.72, 0.92, 1.15), "lily-pad-young": (0.62, 0.72, 0.92, 1.15),
     "lily-pad-trio": (0.64, 0.75, 0.92, 1.15),
+    "lantern": (0.99, 1.02, 0.95, 1.35),
     "lotus-half-open": (1.06, 0.78, 0.92, 1.35), "lotus-open": (1.06, 0.80, 0.94, 1.35),
 }
+
+
+def cream(sheet: Image.Image, part: int = 70) -> Image.Image:
+    """The newer papers come out a little pinker; bring them to the cream of our first sheet."""
+    ours = np.asarray(Image.open(ROOT / "art/cutouts/paper-tall.png").convert("RGBA").resize((86, 124), Image.BOX)).astype(np.float32)
+    goal = np.percentile(ours[ours[..., 3] > 250][:, :3], 70, axis=0)
+    a = np.asarray(sheet).astype(np.float32)
+    small = np.asarray(sheet.resize((90, 90), Image.BOX)).astype(np.float32)
+    have = np.percentile(small[small[..., 3] > 250][:, :3], part, axis=0)
+    a[..., :3] = np.clip(a[..., :3] * goal / have, 0, 255)
+    return Image.fromarray(a.round().astype("uint8"))
 
 
 def floating(name: str, size: int) -> None:
     """Centre the piece in a square with a clear border, so it can turn and cast a soft shadow."""
     piece = Image.open(ROOT / "art/cutouts" / f"{name}.png").convert("RGBA")
+    if name in ("paper-folded", "paper-boat"):
+        # The boat lies in its own shade, so only its lightest folds are compared.
+        piece = cream(piece, 93 if name == "paper-boat" else 70)
     piece = piece.crop(piece.getchannel("A").point(lambda v: 255 if v > 20 else 0).getbbox())
     if name in TONE:
         a = np.asarray(piece).astype(np.float32) / 255
@@ -115,6 +130,8 @@ def floating(name: str, size: int) -> None:
 def paper(name: str, width: int) -> None:
     """The sheets and the folded letter keep their own shape; nothing turns them."""
     sheet = Image.open(ROOT / "art/cutouts" / f"{name}.png").convert("RGBA")
+    if name == "paper-lined":
+        sheet = cream(sheet)
     sheet.resize((width, round(width * sheet.height / sheet.width)), Image.LANCZOS).save(
         OUT / f"{name}.webp", quality=80, alpha_quality=88, method=6
     )
@@ -148,10 +165,11 @@ for piece, pixels in {
     "lily-pad-broad": 640, "lily-pad-curled": 680, "lily-pad-fresh": 560, "lily-pad-young": 380, "lily-pad-trio": 480,
     "lotus-golden": 520, "lotus-bud": 320,
     "lotus-open": 400, "lotus-half-open": 380,
+    "paper-folded": 320, "paper-boat": 460, "food-bowl": 340, "skipping-stone": 320, "lantern": 380,
     "petal-1": 128, "petal-2": 128, "petal-3": 128, "petal-4": 128,
 }.items():
     floating(piece, pixels)
-for sheet, pixels in {"paper-tall": 860, "paper-wide": 1500, "letter-folded": 400}.items():
+for sheet, pixels in {"paper-tall": 860, "paper-wide": 1500, "paper-lined": 960, "letter-folded": 400}.items():
     paper(sheet, pixels)
 floor()
 for f in sorted(OUT.iterdir()):
