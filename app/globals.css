@@ -983,13 +983,25 @@ body {
 }
 
 /* The koi swims across to its place first. */
-.pond[data-leave="subject"] .whom {
+.pond[data-leave="subject"] .leaving .whom[data-at] {
   transition-delay: 2.2s;
 }
 
 @media (max-aspect-ratio: 1) {
-  .pond[data-leave="subject"] .whom {
+  .pond[data-leave="subject"] .leaving .whom[data-at] {
     transition-delay: 1.4s;
+  }
+}
+
+/* A second tap on "this color" must not choose a line that cannot be seen yet. */
+.pond[data-leave="subject"] .leaving .whom button {
+  animation: not-yet 1.5s;
+}
+
+@keyframes not-yet {
+  from,
+  to {
+    pointer-events: none;
   }
 }
 
