@@ -127,7 +127,11 @@ export class Light {
       this.rings.setXYZW(n, x, y, age, kind);
       this.force.setXY(n++, strength * this.calm, way);
     };
-    for (const r of taps) add(r.x, r.y, r.age, r.drop ? DROP : TAP, r.drop ? 0.8 : 1);
+    for (const r of taps) {
+      const power = (r.drop ? 0.8 : 1) * (r.power ?? 1);
+      if (r.fades === undefined) add(r.x, r.y, r.age, r.drop ? DROP : TAP, power);
+      else add(r.x, r.y, 0.9, DROP, 2.2 * power * Math.sin(Math.min(r.fades / 2.6, 1) * Math.PI));
+    }
     for (const r of words) add(r.x, r.y, r.age, WORD, 1);
     for (const t of this.traces) add(t.x, t.y, t.age, t.kind, t.strength, t.way);
     this.rings.needsUpdate = this.force.needsUpdate = true;

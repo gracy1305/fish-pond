@@ -84,6 +84,10 @@ export type Ring = {
   pace?: number;
   /** A single drop: smaller and slower than a tap. */
   drop?: boolean;
+  /** How strong, compared to an ordinary one. */
+  power?: number;
+  /** Without movement it only fades in and out where it is: how old it is then. */
+  fades?: number;
 };
 
 /** How long an ordinary ripple takes to reach something. */

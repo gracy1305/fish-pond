@@ -28,6 +28,10 @@ import type { Letters } from "./letters";
 import { KINDS, NATURAL, type Koi } from "./kinds";
 import { Own, type Yours } from "./own";
 import { Corner, type Place } from "./corner";
+import { AfloatThings, type Afloat } from "./afloat";
+import type { Stage } from "./play/stage";
+import { THINGS, type Thing } from "./things";
+import { inside, wider } from "./keep";
 import { Post } from "./post";
 import { Sheet } from "./sheet";
 import { floorFragment, floorVertex, surfaceFragment, TAP_LIFE } from "./water";
@@ -44,7 +48,7 @@ export type PondOptions = {
   /** Where each picture lives; the preview page swaps in its own. */
   art?: (file: string) => string;
   /** The page's real text, to be drawn as part of the water. */
-  words?: { root: HTMLElement; brief: boolean; letters: Letters; mail: Mail; onPhase: (phase: Phase) => void; onYours: (yours: Yours) => void; onOwn: () => void; onCorner: (place: Place) => void };
+  words?: { root: HTMLElement; brief: boolean; letters: Letters; mail: Mail; onPhase: (phase: Phase) => void; onYours: (yours: Yours) => void; onOwn: () => void; onCorner: (place: Place) => void; onAfloat: (afloat: Afloat) => void };
 };
 
 export type Pond = {
@@ -62,12 +66,17 @@ export type Pond = {
   /** Leaving a koi for someone. */
   leave: Leave | null;
   /** Where the page has words, links and arrows, as shares of the pond from its top left. Koi and petals keep clear.
+   * Free: nothing on the page needs an answer, so the little things may float.
    * Without movement they are simply not there, nor is any other koi of the kind being chosen. */
-  keepClear(texts: PageText[], choosing?: string | null): void;
+  keepClear(texts: PageText[], choosing?: string | null, free?: boolean): void;
   /** The visitor's own koi, when there is one. */
   own: Own | null;
   /** The folded paper: someone is about to take it, or it is unfolded in the middle. */
   paper(state: { noticed?: boolean; away?: boolean }): void;
+  /** What the little things to do may use, once words and letters are here. */
+  stage: Stage | null;
+  /** Which floating thing someone is pointing at. */
+  notice(thing: Thing | null): void;
   /** Half the pond's width and height, in its own units. */
   readonly half: { x: number; y: number };
   /** Without movement: this visitor's koi is simply there. */
@@ -82,6 +91,8 @@ const STEP = 1 / 60;
 const STONE_SCALE = 2.06;
 /** Most tap ripples at once. */
 const MAX_RINGS = 5;
+/** And while a little thing is open, which may be rain. */
+const PLAY_RINGS = 64;
 /** How long a finger must stay before it counts as resting, in milliseconds. */
 const HOLD = 320;
 
@@ -141,7 +152,7 @@ export async function createPond(canvas: HTMLCanvasElement, options: PondOptions
     }
   };
   let idle = true;
-  const rest = async () => {
+  const rest = async (): Promise<void> => {
     idle = false;
     // Two at a time.
     await Promise.all([loadRest(), loadRest()]);
@@ -276,10 +287,15 @@ export async function createPond(canvas: HTMLCanvasElement, options: PondOptions
   greeted = !!mail?.swimmers.length;
   turns.welcome(mail?.swimmers ?? [], true);
   let texts: PageText[] = [];
+  let resting = false;
   let kind: string | null = null;
   const keepClear = () => {
     school.keep.set(
-      texts.map(({ left, right, top, bottom, seen }) => ({ x: (left + right - 1) * half.x, y: (1 - top - bottom) * half.y, halfWidth: (right - left) * half.x, halfHeight: (bottom - top) * half.y, seen })),
+      [
+        ...texts.map(({ left, right, top, bottom, seen }) => ({ x: (left + right - 1) * half.x, y: (1 - top - bottom) * half.y, halfWidth: (right - left) * half.x, halfHeight: (bottom - top) * half.y, seen })),
+        // What floats there keeps its water too, once the koi have left it.
+        ...(afloat?.room ?? []).map((c) => ({ ...c, seen: false })),
+      ],
       half,
     );
     if (!options.still) return;
@@ -294,6 +310,10 @@ export async function createPond(canvas: HTMLCanvasElement, options: PondOptions
   let owed = 0;
   let running = false;
   let warm = false;
+  let playing = false;
+  let slow = 1;
+  let dusk = false;
+  let afloat: AfloatThings | null = null;
 
   // If frames keep arriving late, draw slightly less sharply rather than less smoothly.
   let sharpness = 1;
@@ -355,6 +375,7 @@ export async function createPond(canvas: HTMLCanvasElement, options: PondOptions
     leave?.resize(halfW, halfH);
     turns.resize(halfW, halfH);
     if (corner) options.words!.onCorner(corner.resize(halfW, halfH));
+    afloat?.resize(half);
     keepClear();
     opening?.resize(halfW, halfH);
     floats.forEach((f) => {
@@ -375,34 +396,43 @@ export async function createPond(canvas: HTMLCanvasElement, options: PondOptions
 
   function tick(dt: number) {
     shared.uTime.value += dt;
-    day += (dayGoal - day) * (1 - Math.exp(-dt / 0.9));
+    day += ((dusk ? 0 : dayGoal) - day) * (1 - Math.exp(-dt / (dusk ? 1.6 : 0.9)));
     shared.uDay.value = day;
-    for (const ring of rings) ring.age += dt * (ring.pace ?? 1);
+    for (const ring of rings) ring.age += dt * (ring.pace ?? 1) * (0.5 + 0.5 * slow);
     while (rings.length && rings[0].age > TAP_LIFE) rings.shift();
     const mood = post?.mood ?? moodGoal;
     shared.uMood.value += (mood - shared.uMood.value) * (1 - Math.exp(-dt / 1.5));
-    light.calm = 1 + 0.45 * Math.min(shared.uMood.value, 0);
-    nextDrop -= dt * light.calm;
+    light.calm = (1 + 0.45 * Math.min(shared.uMood.value, 0)) * (0.55 + 0.45 * slow);
+    if (!playing) nextDrop -= dt * light.calm;
     if (nextDrop <= 0) {
       nextDrop = 7 + chance() * 9;
       if (rings.length < MAX_RINGS - 1) ripple((chance() * 1.7 - 0.85) * half.x, (chance() * 1.7 - 0.85) * half.y, 1, true);
     }
     // Light moves more slowly at night.
-    shared.uWave.value += dt * (0.55 + 0.45 * day);
-    school.update(dt);
+    shared.uWave.value += dt * (0.55 + 0.45 * day) * slow;
+    school.update(dt * slow);
     light.update(dt);
     words?.update(dt);
     corner?.update(dt);
+    if (warm && playing) stage?.onTick?.(dt);
     shoal?.update(dt);
     if (warm) {
       opening?.update(dt);
       post?.update(dt);
       leave?.update(dt);
       if (own) {
-        own.free = !leave?.active;
+        own.free = !leave?.active && !playing;
         own.update(dt, half);
       }
-      turns.update(dt, !leave?.active);
+      turns.update(dt, !leave?.active && !playing);
+      if (afloat) {
+        const open = resting && !playing && !leave?.active && !post?.active && !corner?.away;
+        if (open !== afloat.open) {
+          afloat.open = open;
+          keepClear();
+        }
+        afloat.update(dt, school.koi);
+      }
     }
     for (const item of floats) item.update(dt, shared.uTime.value, rings, school.keep, post?.hold);
   }
@@ -419,6 +449,105 @@ export async function createPond(canvas: HTMLCanvasElement, options: PondOptions
     }
     draw();
   }
+
+  /** With less movement nothing runs by itself; a little thing brings its own quiet clock. */
+  let quiet = 0;
+  const sunk = new Set<(typeof school.koi)[number]>();
+  const quietly = (now: number) => {
+    const dt = Math.min((now - last) / 1000, 0.1);
+    last = now;
+    day += ((dusk ? 0 : dayGoal) - day) * (1 - Math.exp(-dt / 1.2));
+    shared.uDay.value = day;
+    for (const ring of rings) ring.fades = (ring.fades ?? 0) + dt;
+    while (rings.length && (rings[0].fades ?? 0) > 2.6) rings.shift();
+    corner?.update(dt);
+    // Koi do not swim out of the way here, so whoever lies in it goes under for a while.
+    const kept = post?.hold;
+    for (const k of school.koi) {
+      const under = !!kept && inside(wider(kept, 0.4 * k.length), k.x, k.y) > 0;
+      if (under) sunk.add(k);
+      if (sunk.has(k)) k.dive = Math.min(Math.max(k.dive + (under ? dt : -dt) / 0.8, 0), 1);
+      if (!under && k.dive === 0) sunk.delete(k);
+    }
+    stage?.onTick?.(dt);
+    draw();
+    quiet = requestAnimationFrame(quietly);
+  };
+  let tempo = 1;
+  const stage: Stage | null =
+    post && options.words
+      ? {
+          scene, square, strip, shared, half, school, random,
+          still: options.still ?? false,
+          async load(names) {
+            await Promise.all(
+              names.filter((n) => !textures.has(n)).map((n) =>
+                load(n, !n.endsWith("-shadow")).then(() => {
+                  if (disposed) textures.get(n)?.dispose();
+                  else renderer.initTexture(picture(n));
+                }),
+              ),
+            );
+          },
+          picture,
+          ring(x, y, power = 1, drop = false, pace = 1) {
+            if (rings.length >= PLAY_RINGS) rings.shift();
+            rings.push({ x, y, age: 0, power, drop, pace });
+          },
+          onTick: null,
+          begin(clear) {
+            playing = true;
+            tempo = school.tempo;
+            school.tempo = 1;
+            corner!.away = true;
+            post.pause(true);
+            post.hold = clear;
+            if (!options.still) return;
+            last = performance.now();
+            quiet = requestAnimationFrame(quietly);
+          },
+          clear(clear) {
+            post.hold = clear;
+          },
+          end() {
+            stage!.onTick = null;
+            playing = dusk = false;
+            slow = 1;
+            school.tempo = tempo;
+            corner!.away = false;
+            post.pause(false);
+            if (!options.still) return;
+            cancelAnimationFrame(quiet);
+            rings.length = 0;
+            sunk.forEach((k) => (k.dive = 0));
+            sunk.clear();
+            day = shared.uDay.value = dayGoal;
+            corner!.update(3);
+            draw();
+          },
+          get dusk() {
+            return dusk;
+          },
+          set dusk(on) {
+            dusk = on;
+          },
+          get slow() {
+            return slow;
+          },
+          set slow(to) {
+            slow = to;
+          },
+        }
+      : null;
+  /** The things that float, once their small pictures are here. */
+  const float = async () => {
+    if (!stage || options.still) return;
+    await stage.load(THINGS.filter((t) => t.id !== "rain").map((t) => t.art));
+    if (disposed) return;
+    afloat = new AfloatThings(scene, square, picture, shared, Math.floor(chance() * 7));
+    afloat.onMove = options.words!.onAfloat;
+    afloat.resize(half);
+  };
 
   const inPond = (x: number, y: number) => ({ x: (x * 2 - 1) * half.x, y: (1 - y * 2) * half.y });
 
@@ -509,7 +638,7 @@ export async function createPond(canvas: HTMLCanvasElement, options: PondOptions
     };
     const mine = mail?.own?.koi.art;
     if (mine) leave.onWant(mine);
-    void rest();
+    void rest().then(float).catch(() => {});
   }
   opening?.begin();
 
@@ -538,8 +667,9 @@ export async function createPond(canvas: HTMLCanvasElement, options: PondOptions
       running = false;
       cancelAnimationFrame(frame);
     },
-    keepClear(next, choosing = null) {
+    keepClear(next, choosing = null, free = false) {
       texts = next;
+      resting = free;
       kind = choosing;
       keepClear();
       if (options.still) draw();
@@ -554,6 +684,10 @@ export async function createPond(canvas: HTMLCanvasElement, options: PondOptions
     leave,
     own,
     half,
+    stage,
+    notice(thing) {
+      if (afloat) afloat.noticed = thing;
+    },
     paper({ noticed, away }) {
       if (!corner) return;
       corner.noticed = noticed ?? corner.noticed;
@@ -583,6 +717,8 @@ export async function createPond(canvas: HTMLCanvasElement, options: PondOptions
       leave?.dispose();
       own?.dispose();
       corner?.dispose();
+      afloat?.dispose();
+      cancelAnimationFrame(quiet);
       floats.forEach((f) => f.dispose());
       [strip, smallStrip, sheet, square, envelope, water, surface].forEach((x) => x.dispose());
       textures.forEach((t) => t.dispose());

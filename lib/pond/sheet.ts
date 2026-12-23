@@ -60,7 +60,14 @@ export class Sprite {
     this.shade.visible = this.body.visible = shown > 0.004;
   }
 
+  /** How high above the water it is, for its shadow. */
+  set lift(lift: number) {
+    this.own.uLift.value = lift;
+  }
+
   dispose() {
+    this.shade.removeFromParent();
+    this.body.removeFromParent();
     (this.shade.material as ShaderMaterial).dispose();
     (this.body.material as ShaderMaterial).dispose();
   }

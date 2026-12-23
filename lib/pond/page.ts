@@ -7,6 +7,9 @@ import { paperOn } from "./paper";
 import { LINKS_AFTER, RETURN, type Manner } from "./post";
 import { make } from "./page-parts";
 import type { Yours } from "./own";
+import { THINGS, type Thing } from "./things";
+import type { Afloat } from "./afloat";
+import type { Playing } from "./play";
 import type { Choice, Line } from "./words";
 
 /** Remembers only that someone has been here, so the opening can be shorter. Never an answer. */
@@ -46,10 +49,11 @@ const AT: Record<string, string[]> = Object.fromEntries(
 
 /** Which words, links and arrows there are just now, and whether they can be seen yet. */
 function textsOn(root: HTMLElement, still: boolean): PageText[] {
-  const { phase, leave, links } = root.dataset;
+  const { phase, leave, links, play } = root.dataset;
   let names: string[] = [];
   let seen = true;
-  if (leave && leave !== "sending" && leave !== "said" && leave !== "full") names = AT[leave];
+  if (play) names = [".play-foot button:not([hidden])", ".hint[data-shown]", ".no-one", ".let-go"];
+  else if (leave && leave !== "sending" && leave !== "said" && leave !== "full") names = AT[leave];
   else if (leave) names = [".found"];
   else if (phase === "resting") names = [".again"];
   else if (phase === "gone") {
@@ -62,7 +66,7 @@ function textsOn(root: HTMLElement, still: boolean): PageText[] {
   // Without movement, the letter and the koi being chosen are part of the page.
   if (still && names === AT[leave ?? ""]) names = [...names, ".koi-picture"];
   if (still && (["letter", "quote", "care"].includes(leave ?? "") || root.dataset.letter === "open")) names = [...names, ".letter"];
-  if (root.hasAttribute("data-mine") && !leave) names = [...names, ".find-mine"];
+  if (root.hasAttribute("data-mine") && !leave && !play) names = [...names, ".find-mine"];
   // Links keep their water before they show, so nobody has to leave it in a hurry.
   if (names[0] === ".links > *" && !seen) root.dataset.links = "";
   const page = root.getBoundingClientRect();
@@ -97,6 +101,7 @@ export async function openPage(root: HTMLElement, options: PageOptions = {}) {
   };
 
   let pond: Pond | null = null;
+  let closed = false;
   let mode = options.mode ?? modeNow();
   let byHand = false;
   const showMode = () => {
@@ -271,7 +276,7 @@ export async function openPage(root: HTMLElement, options: PageOptions = {}) {
   };
   const openMine = () => {
     const own = mail.own;
-    if (!own || leaving.on || reading() || paper.open) return;
+    if (!own || leaving.on || reading() || paper.open || root.dataset.play) return;
     const moving = water();
     if (moving) {
       if (phase() !== "gone") moving.dismiss();
@@ -311,10 +316,84 @@ export async function openPage(root: HTMLElement, options: PageOptions = {}) {
       plain.letter(1.2);
       void mail.ask(1, subject);
     },
-    play: () => {},
+    play: (thing) => void play(thing),
     moves: () => pond !== null,
     signal,
   });
+
+  // The little things to do: a few float in the pond, and one at a time can be opened.
+  let playing: Playing | null = null;
+  let ear: AudioContext | null = null;
+  const things = make("div", "things", { role: "group", "aria-label": "Little things to do" });
+  const floats = new Map(
+    THINGS.map(({ id, name }) => {
+      const button = make("button", "thing", { hidden: true, click: () => void play(id) }, make("span", "", {}, name));
+      for (const e of ["pointerenter", "focus"]) button.addEventListener(e, () => pond?.notice(id));
+      for (const e of ["pointerleave", "blur"]) button.addEventListener(e, () => pond?.notice(null));
+      things.append(button);
+      return [id, button] as const;
+    }),
+  );
+  find(".words").append(things);
+  signal.addEventListener("abort", () => things.remove());
+  const onAfloat = (afloat: Afloat) =>
+    floats.forEach((button, id) => {
+      const at = afloat.find((a) => a.id === id);
+      button.hidden = !at;
+      if (!at) return;
+      button.style.left = `${(at.x * 100).toFixed(2)}%`;
+      button.style.top = `${(at.y * 100).toFixed(2)}%`;
+      button.style.setProperty("--wide", `${(at.wide * 100).toFixed(2)}vw`);
+    });
+  const play = async (thing: Thing) => {
+    if (!pond?.stage || leaving.on || root.dataset.play) return;
+    const keys = byKeys;
+    root.dataset.play = thing;
+    find(".words").inert = true;
+    pond.notice(null);
+    // Sound may only begin from a tap or a key, which is now.
+    try {
+      ear ??= new AudioContext();
+      void ear.resume().catch(() => {});
+    } catch {
+      ear = null;
+    }
+    const moving = water();
+    if (phase() !== "gone") (moving ?? plain).dismiss();
+    if (!moving) {
+      letters.open(false);
+      letters.links(false);
+      [patience, unfold, quietLinks].forEach(clearTimeout);
+    }
+    const back = () => {
+      playing = null;
+      delete root.dataset.play;
+      find(".words").inert = false;
+      if (!water()) {
+        letters.links(true);
+        plain.rest();
+      }
+      // The corner is there again a moment later.
+      if (keys) setTimeout(() => !closed && !root.dataset.play && find(".corner").focus({ preventScroll: true }), 120);
+    };
+    try {
+      const { playOn } = await import("./play");
+      if (closed || !pond) return;
+      playing = await playOn(root, pond.stage, thing, ear, keys, back);
+      clear();
+    } catch (error) {
+      console.warn("This could not be opened just now.", error);
+      if (root.dataset.play) back();
+    }
+  };
+  signal.addEventListener("abort", () => {
+    playing?.end();
+    void ear?.close().catch(() => {});
+  });
+  // Nothing sounds from a page nobody is looking at.
+  document.addEventListener("visibilitychange", () => {
+    if (ear && playing) void (document.hidden ? ear.suspend() : ear.resume()).catch(() => {});
+  }, { signal });
 
   const skip = () => (water() ? water()?.skip() : plain.skip());
 
@@ -361,9 +440,10 @@ export async function openPage(root: HTMLElement, options: PageOptions = {}) {
   window.addEventListener("resize", () => {
     letters.fit();
     clear();
+    playing?.resize();
   }, { signal });
   document.addEventListener("keydown", (e) => {
-    if (leaving.on) return;
+    if (leaving.on || root.dataset.play) return;
     if (reading() && e.key === "Escape") return putAway();
     if (phase() === "arriving" && ["Enter", " ", "Escape"].includes(e.key) && !(e.target instanceof HTMLButtonElement)) skip();
   }, { signal });
@@ -384,13 +464,13 @@ export async function openPage(root: HTMLElement, options: PageOptions = {}) {
   view?.addEventListener("scroll", keyboard, { signal });
   root.addEventListener("focusout", () => later(0.05, keyboard), { signal });
 
-  const clear = () => pond?.keepClear(textsOn(root, !water()), leaving.kind);
+  const clear = () => pond?.keepClear(textsOn(root, !water()), leaving.kind, !leaving.on && (phase() === "gone" || phase() === "resting"));
   const watch = new MutationObserver(() => {
     clear();
     // Looking may have changed what is being watched, but only for that moment.
     watch.takeRecords();
   });
-  watch.observe(root, { attributes: true, attributeFilter: ["data-phase", "data-links", "data-leave", "data-mood", "data-letter", "data-mine"] });
+  watch.observe(root, { attributes: true, attributeFilter: ["data-phase", "data-links", "data-leave", "data-mood", "data-letter", "data-mine", "data-play"] });
   // Names of koi are longer and shorter.
   watch.observe(root.querySelector(".koi-name") as HTMLElement, { childList: true });
   watch.observe(root.querySelector(".privacy") as HTMLElement, { childList: true });
@@ -406,11 +486,10 @@ export async function openPage(root: HTMLElement, options: PageOptions = {}) {
   };
 
   const brief = options.brief ?? beenHere();
-  let closed = false;
   signal.addEventListener("abort", () => (closed = true));
   // A tap on the water skips the wait here too; with moving water the pond handles its own taps.
   root.addEventListener("click", (e) => {
-    if (water() || leaving.on || paper.open || e.target instanceof HTMLButtonElement || e.target instanceof HTMLAnchorElement) return;
+    if (water() || leaving.on || paper.open || root.dataset.play || e.target instanceof HTMLButtonElement || e.target instanceof HTMLAnchorElement) return;
     if (reading()) plain.close();
     else plain.skip();
   }, { signal });
@@ -430,7 +509,7 @@ export async function openPage(root: HTMLElement, options: PageOptions = {}) {
       still,
       seed: options.seed,
       art: options.art,
-      words: { root, brief, letters, mail, onPhase: show, onYours, onOwn: openMine, onCorner: paper.place },
+      words: { root, brief, letters, mail, onPhase: show, onYours, onOwn: openMine, onCorner: paper.place, onAfloat },
     });
     pond = made;
     if (closed) {

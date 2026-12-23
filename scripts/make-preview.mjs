@@ -6,8 +6,11 @@ const out = "preview/dist";
 await rm(out, { recursive: true, force: true });
 await mkdir(out, { recursive: true });
 await build({
-  entryPoints: ["lib/pond/page.ts"],
-  outfile: `${out}/engine.js`,
+  entryPoints: { engine: "lib/pond/page.ts" },
+  outdir: out,
+  // What is only needed later stays in its own file, as on the site.
+  splitting: true,
+  chunkNames: "part-[name]-[hash]",
   bundle: true,
   format: "esm",
   minify: true,
