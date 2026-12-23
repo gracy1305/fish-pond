@@ -1,4 +1,4 @@
-# Putting Fish Pond online
+# Putting “someone will find it” online
 
 About 30 minutes, no coding. Do the parts in order.
 
@@ -32,8 +32,10 @@ Button names on these sites change now and then. If one looks a little different
 4. Go back to Supabase. In the menu on the left, click **SQL Editor**.
 5. Click in the large empty box and paste.
 6. Click **Run**. If it warns you about the changes, click to run it anyway. The file only creates things; it never deletes a koi.
-7. You should see **Success. No rows returned**.
+7. You should see **Success. No rows returned**. Supabase may also mention that some tables have “RLS enabled” but no policy. That is on purpose: it means nobody can reach them from outside.
 8. In the menu on the left, click **Table Editor**. You should see three tables: `koi`, `pond` and `today`.
+
+**Did you already run an older `setup.sql`?** Copy the whole new file, paste it and press **Run** in the same way. It updates the old tables and keeps every koi, including the ones you have hidden. Do this before you put the new version of the site online.
 
 ### Find the two keys
 
@@ -86,8 +88,9 @@ Vercel puts the branch called `main` online. At the moment `main` holds only a s
 ## Part 4. Check that it works
 
 1. Open your new address. Answer **good**, wait for the letter, then click **leave a koi for someone** and send one.
-2. In Supabase, open **Table Editor**, then `koi`. Your koi is there: which koi, which quote and when.
+2. In Supabase, open **Table Editor**, then `koi`. Your koi is there: which koi, which color, which quote and when. Its `state` is `shown`, because our own quotes need no approval.
 3. Open the site in a private window, or on another device, and answer **good**. The letter should say **left by a stranger**.
+4. Leave another koi, and this time write something. In the table its `state` is `waiting`. It reaches nobody until you approve it, as described below.
 
 **If your koi is not in the table:**
 
@@ -100,7 +103,38 @@ The site still works without the database. It quietly uses our own koi and quote
 
 ## Looking after the pond
 
-**Hide a koi.** Supabase, **Table Editor**, `koi`. Find its row and set `hidden` to `true`. It is not given to anyone else. To bring it back, set `hidden` to `false`.
+### Read and approve letters
+
+Every letter someone writes waits here until you have read it. Letters with our own quotes go out straight away.
+
+Set this up once:
+
+1. In Supabase, open **Table Editor**, then `koi`.
+2. Click **Filter**. Choose `state`, then `=` (equals), then type `waiting`. Apply it.
+3. Click **Sort**. Choose `left_at` and turn **ascending** off. Apply it. Now you see only waiting letters, newest first.
+4. Bookmark this page in your browser. Next time, the bookmark brings you straight here.
+
+For each letter, read the `note` column. Double-click a long one to see all of it.
+
+| You want to | Do this |
+|---|---|
+| **Approve** it | Double-click its `state` and choose `shown`. It can reach people from now on. |
+| **Hide** it | Set `state` to `hidden`. Nobody sees it, and you can change your mind later. |
+| **Delete** it | Tick the box at the start of its row, then **Delete**. This cannot be undone. |
+
+If the list is empty, nothing is waiting. The pond is fine without you: until you approve letters, people get our quotes.
+
+**What to look for.** The site already turns away links, emails, phone numbers, social handles, common slurs and letters that sound like the writer may be hurting. It works best in English, and nothing automatic catches everything. You are the real check: look for names, private details, unkind words in any language, and advice that could hurt someone.
+
+### Reported letters
+
+Under a letter written by a stranger there is a small “report”. A reported letter disappears from the pond at once and gets the state `reported`. To see them, change the filter from `waiting` to `reported`. Set the state to `shown` to put a letter back, or `hidden` to keep it away. One internet connection can report 5 letters a day, so nobody can empty the pond.
+
+A letter that is already on somebody's screen, or on its way to them, may still be seen there once.
+
+### Other things
+
+**Hide any koi.** The same way: set its `state` to `hidden`, and to `shown` to bring it back.
 
 **Pause new koi.** Supabase, **Table Editor**, `pond`. In the only row, set `new_koi_welcome` to `false`. Visitors can still find koi. Anyone who leaves one sees the usual goodbye, and their browser keeps it to try again on their next visit. Set it to `true` to start again.
 
@@ -114,9 +148,12 @@ The site still works without the database. It quietly uses our own koi and quote
 
 ## What is stored
 
-- **For each koi:** which koi, which quote, when it was left, how many times it has been found, whether it is on its way to someone, and whether you have hidden it.
-- **To keep to about 5 koi a day:** a scrambled code for the visitor's internet connection and a count. The code changes every day, and yesterday's is deleted the next time anyone uses the pond. The address itself is never stored in the database.
-- **On the visitor's own device:** a cookie with today's count, and a short list of the koi they left and found, so they are never given their own.
-- **Never:** names, typed text, answers to "How's today?" or location.
+- **For each koi:** which koi, its color, who it is for (the subject, such as “is tired”), one of our quotes or the letter someone wrote, when it was left, how many times it has been found, whether it is on its way to someone, and its state (waiting, shown, hidden or reported). **Nothing about who left it.**
+- **To keep to about 5 koi a day, and 5 reports:** a scrambled code for the visitor's internet connection and two counts. The code changes every day, and yesterday's is deleted the next time anyone uses the pond. The address itself is never stored in the database.
+- **On the visitor's own device:** a cookie with today's count, the koi they left with its letter (so it can greet them again), which letters they have opened, which quotes they have seen, any koi still waiting to be sent, and whether they muted the sound.
+- **Never:** names, accounts, answers to “How's today?”, location, or who reported what.
+- **Never, not even for a moment:** what someone types in “let it go”. It is not saved or sent anywhere. The check for danger happens on their own device.
+
+People can type anything into a letter, so a private detail could be in one until you delete it. The page asks them not to.
 
 Like any web host, Vercel handles visitors' internet addresses in order to send them the page, and may keep them briefly in its own logs.

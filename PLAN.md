@@ -1,9 +1,19 @@
-# Fish Pond: plan
+# someone will find it: plan
 
 A calm, full-screen koi pond on the web, and a kind little community space.
 On a good day you leave a fish. On a bad day a fish finds you.
 
-**Status:** plan approved 22 December 2026. Steps 1 to 9, the look and the opening question (step 11) are approved. Every answer brings a letter in a lotus (steps 12 to 14, approved 23 December 2026). "Leave a koi for someone" is built and waiting for approval. For now it is saved **on this device only**; the shared pond (steps 16 to 18) is next. Still open from step 10: speed on a real phone. The long swim test passes on every screen size. All art is final, in `art/cutouts` (originals in `art/originals`).
+**Status, 23 December 2026:** the pond, the opening question, letters, leaving a koi and the shared pond are built and approved. New, and waiting for approval: colors, subjects and written letters, the visitor's own koi, the paper in the corner, seven little things to do, and approving and reporting letters. Nothing is online yet; [SETUP.md](SETUP.md) says how. Not tried yet: real phones, a real Supabase project and real screen readers.
+
+**The master prompt of 23 December replaces parts of this plan.** Where the two differ, this list is right:
+
+- **Name:** the site is called "someone will find it".
+- **Leaving a koi:** choose a koi (arrows, or a row of ten small ones), one of six muted colors or natural, who it is for (eight subjects), and write a letter of up to 200 characters or use one of our quotes.
+- **Written letters** wait until they are approved. Links, emails, phone numbers, handles and slurs are turned away kindly. If the writer may be hurting, the page shows findahelpline.com and does not send it.
+- **Their own koi** stays in the pond with a small "yours", and greets them when they come back.
+- **The paper in the corner** has two tabs: letters by subject, and little things to do.
+- **Little things to do:** let it go, feed the koi, skip a stone, breathe with the lotus, rain on the pond, night lanterns, untangle the lilies. No scores, no timers, no winning. Sound is made in code and only starts when one is opened.
+- **Art:** six more images (12 credits): the lined sheet, the folded paper, the paper boat, the food bowl, the skipping stone and the lantern.
 
 ## 1. What the visitor sees
 

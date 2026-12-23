@@ -6,6 +6,8 @@ import { secretKey } from "./database";
 export const EACH = 5;
 /** And one connection, because a family, a school or a phone network can share one. */
 export const TOGETHER = 20;
+/** How many letters one connection may report in a day, so nobody can empty the pond. */
+export const REPORTS = 5;
 
 const COOKIE = "fish-pond-today";
 const today = () => new Date().toISOString().slice(0, 10);

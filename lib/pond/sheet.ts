@@ -165,7 +165,7 @@ export class Sheet {
     const range = document.createRange();
     while (texts.nextNode()) {
       const text = texts.currentNode as Text;
-      if (text.parentElement?.closest("button, textarea")) continue;
+      if (text.parentElement?.closest("button, textarea, .report")) continue;
       const style = getComputedStyle(text.parentElement as HTMLElement);
       pen.font = `${style.fontStyle} ${style.fontWeight} ${parseFloat(style.fontSize) * sharp}px ${style.fontFamily}`;
       const rise = pen.measureText("H").fontBoundingBoxAscent;

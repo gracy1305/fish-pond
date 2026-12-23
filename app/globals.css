@@ -1682,3 +1682,92 @@ body {
     transition: opacity 0.9s ease;
   }
 }
+
+/* On a stranger's own words only: a small way to say that they should not be here. */
+.letter .report {
+  position: absolute;
+  right: 6%;
+  bottom: 2.5%;
+  display: none;
+  align-items: center;
+  gap: 2px;
+  color: rgb(15 52 54 / 78%);
+  font-size: clamp(16px, 1.2vw, 19px);
+  letter-spacing: 0;
+  white-space: nowrap;
+}
+
+.pond[data-stranger][data-letter="open"]:not([data-leave]) .letter .report {
+  display: flex;
+  pointer-events: auto;
+  animation: report-comes 1s ease 2.2s backwards;
+}
+
+.letter .report:not([data-step="ask"]) {
+  right: 0;
+  left: 0;
+  justify-content: center;
+  color: #0f3436;
+}
+
+.pond[data-letter="open"] .letter .report button {
+  visibility: visible;
+  opacity: 1;
+  pointer-events: auto;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 8px;
+  color: inherit;
+  font: inherit;
+  font-style: normal;
+  text-shadow: none;
+  text-decoration: underline 1px rgb(15 52 54 / 40%);
+  text-underline-offset: 0.22em;
+}
+
+.letter .report button:hover {
+  text-decoration-color: currentcolor;
+}
+
+.letter .report button:focus-visible {
+  outline: 2px solid #0f3436;
+  outline-offset: -6px;
+  border-radius: 10px;
+}
+
+@keyframes report-comes {
+  from {
+    opacity: 0;
+  }
+}
+
+/* A phone on its side: one row at the bottom, and the sheet in what is left. */
+@media (max-height: 640px) and (min-aspect-ratio: 1) {
+  .worry-sheet {
+    --full: min(66vw, (100vh - 130px) * 1.6);
+    top: calc((100vh - 112px) / 2) !important;
+  }
+
+  .play :is(.no-one, .worry-care) {
+    top: calc(100vh - 106px);
+    width: max-content;
+    max-width: 96vw;
+  }
+
+  .play .let-go {
+    top: calc(100vh - 62px);
+    right: 70px;
+    left: auto;
+    font-size: 32px;
+    transform: none;
+  }
+
+  .own-page[data-open] ~ .play-foot {
+    left: 70px;
+    transform: none;
+  }
+
+  .play .hint {
+    bottom: 58px;
+  }
+}

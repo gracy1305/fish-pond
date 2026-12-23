@@ -53,7 +53,7 @@ const DIGITS = "zero|one|two|three|four|five|six|seven|eight|nine|oh";
 const SPELLED = new RegExp(`(?:\\b(?:${DIGITS})\\b[\\s,.-]*){7,}`);
 
 /** Scrambled, so nobody meets these words by reading the code. Whole words, and beginnings marked with a star. */
-const UNKIND = "avttre avttref avttn* snttbg* snttl sntf xvxr xvxrf fcvp fcvpf puvax puvaxf puvaxl jrgonpx* tbbx tbbxf cnxv cnxvf ervgneq* ergneq ergneqf ergneqrq xnssve* genaal genaavrf qlxr qlxrf urror urrorf fubegrlr* pbba pbbaf jbt jbtf enturnq* gjnax* fyhg fyhgf juber juberf phag phagf ovgpu* phagl fcnmm* zbatbybvq* tlccb tlccbf genaal orngare* pevccyr* xvyylbhefrys xlf tbxvyylbhefrys znevpba* znevpn chgb* chgn chgnf ovpun* fnybcr* arteb arterffr* artre* fpujhpugry* uherafbua* phpx phpxf".split(" ");
+const UNKIND = "nffubyr* avttre avttref avttn* snttbg* snttl sntf xvxr xvxrf fcvp fcvpf puvax puvaxf puvaxl jrgonpx* tbbx tbbxf cnxv cnxvf ervgneq* ergneq ergneqf ergneqrq xnssve* genaal genaavrf qlxr qlxrf urror urrorf fubegrlr* pbba pbbaf jbt jbtf enturnq* gjnax* fyhg fyhgf juber juberf phag phagf ovgpu* phagl fcnmm* zbatbybvq* tlccb tlccbf genaal orngare* pevccyr* xvyylbhefrys xlf tbxvyylbhefrys znevpba* znevpn chgb* chgn chgnf ovpun* fnybcr* arteb arterffr* artre* fpujhpugry* uherafbua* phpx phpxf".split(" ");
 const turned = (word: string) => word.replace(/[a-z]/g, (c) => String.fromCharCode(((c.charCodeAt(0) - 84 + 26) % 26) + 97));
 let unkind: { whole: Set<string>; begins: string[] } | null = null;
 const unkindWords = () => {

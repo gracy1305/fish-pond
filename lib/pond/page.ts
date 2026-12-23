@@ -136,6 +136,10 @@ export async function openPage(root: HTMLElement, options: PageOptions = {}) {
   const page = lettersOn(root);
   const letters: typeof page = {
     ...page,
+    // Asked for anew each time: it changes with every letter.
+    get gift() {
+      return page.gift;
+    },
     open(on) {
       page.open(on);
       if (!byKeys || leaving.on) return;
@@ -432,6 +436,33 @@ export async function openPage(root: HTMLElement, options: PageOptions = {}) {
     }
   }, { signal });
   find(".put-away").addEventListener("click", putAway, { signal });
+  // A letter a stranger wrote can be reported: asked once more, then it is put away until it has been checked.
+  const report = make("div", "report");
+  const reportStep = (step: "ask" | "sure" | "done") => {
+    report.dataset.step = step;
+    if (step === "ask") return report.replaceChildren(make("button", "", { "aria-label": "Report this letter", click: () => reportStep("sure") }, "report"));
+    if (step === "done") return report.replaceChildren(make("span", "", { role: "status" }, "thank you. it’s put away."));
+    const yes = make("button", "", { click: () => {
+      const gift = water() ? null : letters.gift;
+      reportStep("done");
+      later(1.5, () => {
+        if (!reading()) return;
+        if (water()) return water()?.post.report();
+        if (gift) mail.report(gift);
+        plain.close();
+      });
+    } }, "yes");
+    report.replaceChildren(make("span", "", {}, "report this letter?"), yes, make("button", "", { click: () => (reportStep("ask"), byKeys && report.querySelector("button")?.focus()) }, "no"));
+    if (byKeys) yes.focus({ preventScroll: true });
+  };
+  reportStep("ask");
+  letters.sheet.append(report);
+  signal.addEventListener("abort", () => report.remove());
+  let reported = false;
+  new MutationObserver(() => {
+    // Each letter starts from the small word again.
+    if (reading() !== reported && !(reported = reading())) later(1, () => reading() || reportStep("ask"));
+  }).observe(root, { attributes: true, attributeFilter: ["data-letter"] });
   line("again").addEventListener("click", () => {
     if (water()) water()?.again();
     else plain.again();

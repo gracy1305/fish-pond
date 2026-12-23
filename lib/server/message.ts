@@ -1,11 +1,14 @@
 import "server-only";
-import { KINDS } from "@/lib/pond/kinds";
+import { COLORS, KINDS } from "@/lib/pond/kinds";
 import { QUOTES } from "@/lib/pond/quotes";
+import { SUBJECTS } from "@/lib/pond/subjects";
 
 const LONGEST = 12_000;
 const ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 export const isKoi = (v: unknown): v is string => KINDS.some((k) => k.art === v);
+export const isColor = (v: unknown): v is string => COLORS.some((c) => c.id === v);
+export const isSubject = (v: unknown): v is string => SUBJECTS.some((s) => s.id === v);
 export const isQuote = (v: unknown): v is number => QUOTES.some((q) => q.id === v);
 export const areIds = (v: unknown, most: number): v is string[] => Array.isArray(v) && v.length <= most && v.every((id) => typeof id === "string" && ID.test(id));
 
