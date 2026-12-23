@@ -73,6 +73,12 @@ export const padsIn = (halfWidth: number, halfHeight: number) =>
     .map((p) => ({ ...restingAt(p, halfWidth, halfHeight, sizeIn(halfWidth, halfHeight)), size: p.size }))
     .filter((p) => Math.abs(p.x) < halfWidth - 0.5 && Math.abs(p.y) < halfHeight - 0.4);
 
+/** Every leaf and flower that stays in its place: where it is, and how far it reaches from its middle. */
+export const plantsIn = (halfWidth: number, halfHeight: number) => {
+  const scale = sizeIn(halfWidth, halfHeight);
+  return PIECES.filter((p) => p.kind !== "petal" && isIn(p, halfWidth, halfHeight)).map((p) => ({ ...restingAt(p, halfWidth, halfHeight, scale), reach: (p.size * scale) / 2 + 0.12 }));
+};
+
 /** The picture's clear border, so a size means the visible piece. */
 export const BORDER = 1 / 0.84;
 

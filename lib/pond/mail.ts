@@ -1,6 +1,6 @@
 import { COLORS, KINDS, NATURAL, type Koi } from "./kinds";
 import { QUOTES, type Quote } from "./quotes";
-import { GLAD, subjectOf } from "./subjects";
+import { CHEERFUL, subjectOf } from "./subjects";
 
 /** What a letter says: one of our quotes, or someone's own words. And who it is for. */
 export type Words = { quote: Quote; note?: undefined; subject: string | null } | { quote?: undefined; note: string; subject: string | null };
@@ -13,6 +13,8 @@ export type Left = "left" | "full" | "later" | "no";
 const MINE = "fish-pond-mine";
 const FOUND = "fish-pond-found";
 const WAITING = "fish-pond-waiting";
+/** What has been read in the lists by subject: letters by their number in the pond, our quotes as "q5". */
+const READ = "fish-pond-read";
 const KEPT = 100;
 
 const kept = <T>(name: string, fits: (v: unknown) => v is T): T[] => {
@@ -23,9 +25,9 @@ const kept = <T>(name: string, fits: (v: unknown) => v is T): T[] => {
     return [];
   }
 };
-const keep = (name: string, list: unknown[]) => {
+const keep = (name: string, list: unknown[], most = KEPT) => {
   try {
-    localStorage.setItem(name, JSON.stringify(list.slice(-KEPT)));
+    localStorage.setItem(name, JSON.stringify(list.slice(-most)));
   } catch {
     // Private windows may refuse; then it lasts for this visit.
   }
@@ -60,7 +62,7 @@ export class Mail {
   readonly gifts: Gift[] = [];
   /** Koi people have left, to swim in the pond. */
   swimmers: Koi[] = [];
-  /** How many letters there are for each subject. */
+  /** How many approved letters there are for each subject. */
   letters: Record<string, number> = {};
   /** This visitor has left as many as they can today. */
   full = false;
@@ -100,9 +102,59 @@ export class Mail {
     return last ? { ...opened(last), found: (last.id && this.finds.get(last.id)) || 0 } : null;
   }
 
-  /** The next letter for this moment: about this subject, or anything, but never someone's good day on a heavy one. */
-  next(heavy: boolean, about: string | null, not: (Gift | null)[] = []) {
-    return this.gifts.find((g) => !not.includes(g) && (about ? g.words.subject === about : !(heavy && g.words.subject === GLAD))) ?? null;
+  /** Everything this visitor has left about this subject, the newest first. */
+  ownAbout(about: string) {
+    return this.mine.filter((m): m is Mine => !isText(m) && m.subject === about).reverse().map((m) => ({ ...opened(m), found: (m.id && this.finds.get(m.id)) || 0 }));
+  }
+
+  /** The next letter for this moment, always one for anyone at all. Never a cheerful quote on a heavy day. */
+  next(heavy: boolean, not: (Gift | null)[] = []) {
+    return this.gifts.find((g) => !not.includes(g) && g.words.subject === null && !this.known(g.words) && !(heavy && CHEERFUL.includes(g.words.quote?.id ?? 0))) ?? null;
+  }
+
+  private read = kept(READ, isText);
+  /** Has this been read since all of its subject began again? */
+  hasRead(what: string) {
+    return this.read.includes(what);
+  }
+
+  /** This one is on the paper now. Told to the pond once, however often it is read. */
+  reading(what: string) {
+    if (!this.read.includes(what)) this.read.push(what);
+    keep(READ, this.read, 400);
+    if (what.startsWith("q") || this.found.includes(what)) return;
+    this.found.push(what);
+    keep(FOUND, this.found);
+    this.unsaid.push(what);
+    if (this.unsaid.length >= 5) this.say();
+  }
+
+  /** All of these have been read: they may begin again. */
+  again(what: string[]) {
+    this.read = this.read.filter((w) => !what.includes(w));
+    keep(READ, this.read, 400);
+  }
+
+  private unsaid: string[] = [];
+  /** Tell the pond which ones were read, so that others get their turn. */
+  say() {
+    if (!this.shared || !this.unsaid.length) return;
+    const ids = this.unsaid.splice(0, 20);
+    void fetch("/api/read", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ ids }), keepalive: true }).catch(() => {});
+  }
+
+  /** What people have written for this subject, in the order to read it; none if the pond does not answer. */
+  async about(subject: string): Promise<Gift[]> {
+    if (!this.shared) return [];
+    try {
+      const isId = (w: string) => !w.startsWith("q");
+      const { letters } = await this.send("letters", { about: subject, not: this.ids.slice(-100), read: this.read.filter(isId).slice(-200) });
+      if (!Array.isArray(letters)) return [];
+      const own = this.ids;
+      return letters.filter((l) => isParcel(l) && l.subject === subject && isText((l as { id?: unknown }).id) && !own.includes((l as unknown as { id: string }).id)).map((l) => ({ id: l.id, ...opened(l) }));
+    } catch {
+      return [];
+    }
   }
 
   /** Say hello: who is swimming, and a first letter in case it is needed. Waits only a moment. */
@@ -133,16 +185,25 @@ export class Mail {
     }
   }
 
-  /** Have this many letters ready, about anything or about one subject. */
-  ask(want: 1 | 2 | 3, about: string | null = null): Promise<void> {
+  /** Letters with a quote they had read already. */
+  private passed: string[] = [];
+  private known = ({ quote }: Words) => !!quote && this.seen().includes(quote.id);
+  private pass(id: string) {
+    this.passed.push(id);
+    this.gifts.splice(this.gifts.findIndex((g) => g.id === id), 1);
+  }
+
+  /** Have this many letters ready. */
+  ask(want: 1 | 2 | 3): Promise<void> {
     if (!this.shared) return Promise.resolve();
-    const have = () => this.gifts.filter((g) => !about || g.words.subject === about).length;
-    if (this.asking) return this.asking.then(() => (have() < want ? this.ask(want, about) : undefined));
-    const missing = want - have();
+    if (this.asking) return this.asking.then(() => (this.gifts.length < want ? this.ask(want) : undefined));
+    // A quote they have just read should not come back with somebody's koi: another letter comes instead.
+    for (const gift of this.gifts.filter((g) => this.known(g.words))) this.pass(gift.id);
+    const missing = want - this.gifts.length;
     if (missing <= 0 && !this.opened.length) return Promise.resolve();
     const found = this.opened.slice(0, 5);
-    const not = [...new Set([...this.gifts.map((g) => g.id), ...this.ids.slice(-90), ...this.found.slice(-100)])].slice(0, 200);
-    const round = this.send("letter", { found, not, seen: this.seen(), want: Math.max(missing, 1), about }).then(
+    const not = [...new Set([...this.gifts.map((g) => g.id), ...this.passed.slice(-40), ...this.ids.slice(-90), ...this.found.slice(-100)])].slice(0, 200);
+    const round = this.send("letter", { found, not, seen: this.seen(), want: Math.max(missing, 1) }).then(
       ({ letters, full }) => {
         this.full = full === true;
         if (!Array.isArray(letters)) return false;
@@ -153,6 +214,7 @@ export class Mail {
           const { id } = one as Parcel & { id: unknown };
           if (isText(id) && !own.includes(id) && !this.gifts.some((g) => g.id === id)) this.gifts.push({ id, ...opened(one) });
         }
+        for (const gift of this.gifts.filter((g) => this.known(g.words))) this.pass(gift.id);
         this.onNews();
         return letters.length > 0;
       },
@@ -165,13 +227,13 @@ export class Mail {
   }
 
   /** This letter has been opened: remember it, tell the pond, and have another ready. */
-  open(gift: Gift, about: string | null = null) {
+  open(gift: Gift) {
     const i = this.gifts.indexOf(gift);
     if (i >= 0) this.gifts.splice(i, 1);
     this.found.push(gift.id);
     this.opened.push(gift.id);
     keep(FOUND, this.found);
-    void this.ask(1, about);
+    void this.ask(1);
   }
 
   /** Someone should look at this letter. It goes from the pond until they have. */

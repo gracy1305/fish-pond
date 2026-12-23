@@ -22,6 +22,10 @@ export default function Pond() {
           <button type="button" data-line="okay" data-choice="okay">okay</button>
           <button type="button" data-line="good" data-choice="good">good</button>
         </div>
+        <div className="main-links">
+          <button type="button" className="golden leave-one">leave a koi for someone</button>
+          <button type="button" className="golden read-letters" aria-haspopup="dialog">read letters</button>
+        </div>
         <button type="button" className="again" data-line="again">How’s <em>today?</em></button>
         <article className="letter" aria-live="polite">
           <p className="about"></p>
@@ -38,7 +42,6 @@ export default function Pond() {
         <div className="links">
           <button type="button" className="open-one">open a letter</button>
           <button type="button" className="another">another one</button>
-          <button type="button" className="leave-one">leave a koi for someone</button>
           <a className="help" href="https://findahelpline.com" target="_blank" rel="noopener noreferrer">if it’s more than a bad day</a>
         </div>
         <button type="button" className="put-away">put the letter away</button>

@@ -191,9 +191,9 @@ export class School {
       // They swim round words. Should one still come too close, it goes deep until it is past.
       this.look = 0.12;
       for (const k of this.koi) {
-        const by = this.under.has(k) ? 0.3 : 0.08;
+        const by = this.under.has(k) ? 0.12 : 0.06;
         // Going deep takes a moment, so it looks where it will be by then.
-        const [x, y] = [k.velocityX * 0.8, k.velocityY * 0.8];
+        const [x, y] = [k.velocityX, k.velocityY];
         if (!k.guided && this.keep.texts.some((t) => t.seen && (k.over(t, by) || k.over({ ...t, x: t.x - x, y: t.y - y }, by)))) this.under.add(k);
         else this.under.delete(k);
       }

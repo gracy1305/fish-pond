@@ -87,7 +87,7 @@ Vercel puts the branch called `main` online. At the moment `main` holds only a s
 
 ## Part 4. Check that it works
 
-1. Open your new address. Answer **good**, wait for the letter, then click **leave a koi for someone** and send one.
+1. Open your new address. Click **leave a koi for someone** and send one.
 2. In Supabase, open **Table Editor**, then `koi`. Your koi is there: which koi, which color, which quote and when. Its `state` is `shown`, because our own quotes need no approval.
 3. Open the site in a private window, or on another device, and answer **good**. The letter should say **left by a stranger**.
 4. Leave another koi, and this time write something. In the table its `state` is `waiting`. It reaches nobody until you approve it, as described below.
@@ -122,9 +122,17 @@ For each letter, read the `note` column. Double-click a long one to see all of i
 | **Hide** it | Set `state` to `hidden`. Nobody sees it, and you can change your mind later. |
 | **Delete** it | Tick the box at the start of its row, then **Delete**. This cannot be undone. |
 
+The `subject` column says who it is for. **Empty means “anyone at all”:** those are the letters that heavy, okay and good can bring. A letter with a subject is only read under that subject, in **read letters**.
+
+The writer sees their own letter in its subject right away, marked “you left this one”. Nobody else does until you approve it.
+
 If the list is empty, nothing is waiting. The pond is fine without you: until you approve letters, people get our quotes.
 
 **What to look for.** The site already turns away links, emails, phone numbers, social handles, common slurs and letters that sound like the writer may be hurting. It works best in English, and nothing automatic catches everything. You are the real check: look for names, private details, unkind words in any language, and advice that could hurt someone.
+
+### Which letter comes first
+
+Under each subject, letters by people come before book quotes. Those read least often come first, and among equals the newest. Nobody sees one twice until they have seen them all. The number beside a subject counts only the letters you have approved, so in the beginning it says “0 letters” and the quotes are there to read.
 
 ### Reported letters
 
@@ -148,9 +156,9 @@ A letter that is already on somebody's screen, or on its way to them, may still 
 
 ## What is stored
 
-- **For each koi:** which koi, its color, who it is for (the subject, such as “is tired”), one of our quotes or the letter someone wrote, when it was left, how many times it has been found, whether it is on its way to someone, and its state (waiting, shown, hidden or reported). **Nothing about who left it.**
+- **For each koi:** which koi, its color, who it is for (a subject, such as “is tired”, or nothing for “anyone at all”), one of our quotes or the letter someone wrote, when it was left, how many times it has been read, whether it is on its way to someone, and its state (waiting, shown, hidden or reported). **Nothing about who left it.**
 - **To keep to about 5 koi a day, and 5 reports:** a scrambled code for the visitor's internet connection and two counts. The code changes every day, and yesterday's is deleted the next time anyone uses the pond. The address itself is never stored in the database.
-- **On the visitor's own device:** a cookie with today's count, the koi they left with its letter (so it can greet them again), which letters they have opened, which quotes they have seen, any koi still waiting to be sent, and whether they muted the sound.
+- **On the visitor's own device:** a cookie with today's count, the koi they left with its letter (so it can greet them again), which letters and quotes they have read, any koi still waiting to be sent, and whether they muted the sound.
 - **Never:** names, accounts, answers to “How's today?”, location, or who reported what.
 - **Never, not even for a moment:** what someone types in “let it go”. It is not saved or sent anywhere. The check for danger happens on their own device.
 

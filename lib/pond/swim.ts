@@ -420,8 +420,10 @@ export class Swimmer {
     const pull = scared ? 4 : this.curious ? 4.5 : this.turnBack === "no" ? 1.9 : 5;
     let best = -Infinity;
 
-    const rooms = (company.keep?.room ?? []).map((r) => wider(r, L * 0.13));
+    const rooms = (company.keep?.room ?? []).map((r) => wider(r, L * 0.38));
     if (company.clearing) rooms.push(company.clearing);
+    // Rather than go round and round between the words, it slips under one.
+    const bother = 1 - 0.9 * smooth(Math.abs(this.wound), 4, 7);
     const back = -Math.sign(this.wound);
     for (const first of FIRST_TURNS) {
       // Once it has found room to turn back, it does.
@@ -456,7 +458,7 @@ export class Swimmer {
               inside(c, x - cos * L * 0.15, y - sin * L * 0.15) +
               inside(c, x - Math.cos(behind) * L * 0.42, y - Math.sin(behind) * L * 0.42) +
               inside(c, x - Math.cos(behind) * L * 0.7, y - Math.sin(behind) * L * 0.7);
-            if (deep > 0) cost += 3 + 6 * deep;
+            if (deep > 0) cost += (3 + 6 * deep) * bother;
           }
 
           const when = (i * step) / pace;
@@ -566,8 +568,8 @@ export class Swimmer {
       past.up = Math.max(past.up, y + acrossY - this.half.y + 0.45);
       past.down = Math.max(past.down, -y + acrossY - this.half.y + 0.45);
     }
-    this.cushionX = clamp((past.left - past.right) * 1.1 + clamp(clearX * 0.4, -0.5, 0.5), -0.5, 0.5);
-    this.cushionY = clamp((past.down - past.up) * 1.1 + clamp(clearY * 0.4, -0.5, 0.5), -0.5, 0.5);
+    this.cushionX = clamp((past.left - past.right) * 1.1 + clamp(clearX * 0.7, -0.5, 0.5), -0.5, 0.5);
+    this.cushionY = clamp((past.down - past.up) * 1.1 + clamp(clearY * 0.7, -0.5, 0.5), -0.5, 0.5);
   }
 
   update(dt: number, company: Company) {

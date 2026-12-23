@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>someone will find it</title>
-<meta name="claude:search" content="A calm koi pond seen from above, drawn live. Several koi swim slowly over stones deep in clear water, under lily pads and lotus flowers. They drift toward the cursor and dart from a tap. A question, How’s today?, rises from the water as one koi swims past, with three answers: heavy, okay and good. Choosing one turns the letters into small koi, and a koi brings a lotus with a letter inside: a short quote on handmade paper. After a good or okay day you can leave a koi for someone: choose one of ten koi, a color and who it is for, and write a letter. A folded paper in the corner lists letters by subject and seven little things to do: let it go, feed the koi, skip a stone, breathe with the lotus, rain on the pond, night lanterns, untangle the lilies. A small switch changes the water between night and day.">
+<meta name="claude:search" content="A calm koi pond seen from above, drawn live. Several koi swim slowly over stones deep in clear water, under lily pads and lotus flowers. They drift toward the cursor and dart from a tap. A question, How’s today?, rises from the water as one koi swims past, with three answers: heavy, okay and good. Choosing one turns the letters into small koi, and a koi brings a lotus with a letter inside: a short quote on handmade paper. You can leave a koi for someone: choose one of ten koi, a color and who it is for, and write a letter. Two golden links are always there: leave a koi for someone, and read letters, which lists letters by subject. Six golden words float in the pond: let it go, feed the koi, breathe, rain, lanterns, untangle the lilies. A small switch changes the water between night and day.">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <style>
 SITE_CSS
@@ -19,6 +19,10 @@ SITE_CSS
       <button type="button" data-line="heavy" data-choice="heavy">heavy</button>
       <button type="button" data-line="okay" data-choice="okay">okay</button>
       <button type="button" data-line="good" data-choice="good">good</button>
+    </div>
+    <div class="main-links">
+      <button type="button" class="golden leave-one">leave a koi for someone</button>
+      <button type="button" class="golden read-letters" aria-haspopup="dialog">read letters</button>
     </div>
     <button type="button" class="again" data-line="again">How’s <em>today?</em></button>
       <article class="letter" aria-live="polite">
@@ -36,7 +40,6 @@ SITE_CSS
       <div class="links">
         <button type="button" class="open-one">open a letter</button>
         <button type="button" class="another">another one</button>
-        <button type="button" class="leave-one">leave a koi for someone</button>
         <a class="help" href="https://findahelpline.com" target="_blank" rel="noopener noreferrer">if it’s more than a bad day</a>
       </div>
       <button type="button" class="put-away">put the letter away</button>

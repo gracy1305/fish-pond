@@ -54,20 +54,22 @@ body {
 
 /* The real text. When the pond draws the words in the water, these stay in place unseen. */
 .words {
+  /* The middle of the question, a little above the middle of the pond. */
+  --asked: 37%;
   position: absolute;
   inset: 0;
   pointer-events: none;
   user-select: none;
   -webkit-user-select: none;
   color: #f6eedf;
-  font: 400 clamp(60px, max(min(19.5vw, 76px), 8.1vw), 118px) / 1.2 "Instrument Serif", "Times New Roman", serif;
+  font: 400 clamp(33px, max(min(10.7vw, 42px), 4.46vw), 65px) / 1.2 "Instrument Serif", "Times New Roman", serif;
   letter-spacing: -0.02em;
   filter: drop-shadow(0 3px 7px rgb(2 32 40 / 60%));
 }
 
 .words h1 {
   position: absolute;
-  top: 47%;
+  top: var(--asked);
   left: 50%;
   margin: 0;
   font: inherit;
@@ -98,10 +100,10 @@ body {
 
 .choices {
   position: absolute;
-  top: calc(47% + 0.92em);
+  top: calc(var(--asked) + 0.78em);
   left: 50%;
   display: flex;
-  gap: clamp(10px, 4.2vw, 70px);
+  gap: clamp(8px, 2.6vw, 42px);
   transform: translateX(-50%);
 }
 
@@ -113,7 +115,7 @@ body {
   background: none;
   color: inherit;
   font: inherit;
-  font-size: clamp(39px, 3.45vw, 50px);
+  font-size: clamp(27px, 2.3vw, 35px);
   font-style: italic;
   letter-spacing: 0;
   cursor: pointer;
@@ -123,7 +125,7 @@ body {
 
 .words .again {
   position: absolute;
-  bottom: max(18px, env(safe-area-inset-bottom));
+  bottom: calc(max(16px, env(safe-area-inset-bottom)) + 52px);
   left: 50%;
   font-size: 28px;
   font-style: normal;
@@ -131,10 +133,59 @@ body {
   transform: translateX(-50%);
 }
 
-/* On narrow screens the lily pads reach the bottom, so the small question sits above them. */
+/* Gold always means: this can be tapped. */
+.words :is(.golden, .links a, .links button, .thing, .find-mine),
+.reader .golden {
+  color: #ffd67e;
+  font-style: italic;
+  text-decoration: underline 1px rgb(255 214 126 / 62%);
+  text-underline-offset: 0.2em;
+  text-shadow: 0 0 2px rgb(2 32 40 / 95%), 0 0 6px rgb(2 32 40 / 90%), 0 0 18px rgb(2 32 40 / 80%);
+}
+
+.words :is(.golden, .links a, .links button, .thing, .find-mine):is(:hover, :focus-visible),
+.reader .golden:is(:hover, :focus-visible) {
+  color: #ffe6ae;
+  text-decoration: underline 1px currentcolor;
+  text-underline-offset: 0.2em;
+}
+
+/* Under the question; and at the bottom while there may be a letter in the middle. */
+.main-links {
+  position: absolute;
+  top: calc(var(--asked) + 0.78em + 48px + 5vh);
+  left: 50%;
+  display: flex;
+  justify-content: center;
+  gap: clamp(4px, 1.6vw, 26px);
+  width: max-content;
+  max-width: 100vw;
+  transform: translateX(-50%);
+}
+
+.pond[data-low] .main-links {
+  top: auto;
+  bottom: max(16px, env(safe-area-inset-bottom));
+}
+
+.words .golden {
+  min-height: 44px;
+  font-size: clamp(22px, 2vw, 31px);
+  white-space: nowrap;
+}
+
+/* On narrow screens the lily pads reach the bottom, so the last rows sit above them. */
 @media (max-aspect-ratio: 1) {
+  .words {
+    --asked: 36%;
+  }
+
   .words .again {
-    bottom: 15vh;
+    bottom: calc(12.5vh + 48px);
+  }
+
+  .pond[data-low] .main-links {
+    bottom: 12.5vh;
   }
 }
 
@@ -150,7 +201,7 @@ body {
 
 /* The letter: wide on wide screens, tall on tall ones, and only as large as its words need.
    The page sets --fit; the words keep their size. */
-.letter {
+:is(.letter, .read) {
   --full: min(52.9vw, 88.7vh);
   --wide: calc(var(--full) * var(--fit, 1));
   position: absolute;
@@ -177,61 +228,61 @@ body {
   transition: opacity 1.6s ease, visibility 0s 1.6s;
 }
 
-.letter :is(blockquote, p) {
+:is(.letter, .read) :is(blockquote, p) {
   margin: 0;
 }
 
-.letter blockquote {
+:is(.letter, .read) blockquote {
   max-width: 100%;
   font-size: calc(var(--text, 1) * 1em);
 }
 
 /* Someone's own words keep their own lines. */
-.letter[data-note] blockquote {
+:is(.letter, .read)[data-note] blockquote {
   overflow-wrap: anywhere;
   text-wrap: wrap;
   white-space: pre-wrap;
 }
 
 /* Who it is for, small, at the top. */
-.letter .about {
+:is(.letter, .read) .about {
   margin-bottom: 1.1em;
   font-size: max(0.4em, 12px);
   font-style: italic;
   line-height: 1.2;
 }
 
-.letter :is(.about, .author, .title):empty,
-.letter .title:has(cite:empty) {
+:is(.letter, .read) :is(.about, .author, .title):empty,
+:is(.letter, .read) .title:has(cite:empty) {
   display: none;
 }
 
-.letter .author,
-.letter .title {
+:is(.letter, .read) .author,
+:is(.letter, .read) .title {
   font-size: 0.47em;
   line-height: 1.35;
   letter-spacing: 0;
 }
 
-.letter .from {
+:is(.letter, .read) .from {
   margin-top: 1.1em;
   font-size: max(0.4em, 12px);
   font-style: italic;
   line-height: 1.2;
 }
 
-.letter .from:empty {
+:is(.letter, .read) .from:empty {
   display: none;
 }
 
-.letter .author {
+:is(.letter, .read) .author {
   margin-top: 1.5em;
 }
 
 @media (max-aspect-ratio: 1) {
-  .letter {
+  :is(.letter, .read) {
     --full: min(77.4vw, 36.9vh);
-    top: 49.5%;
+    top: 45.5%;
     left: 50%;
     aspect-ratio: 860 / 1237;
     padding: 0 calc(var(--wide) * 0.115);
@@ -239,12 +290,11 @@ body {
     font-size: calc(var(--full) * 0.12);
   }
 
-  .letter .author,
-  .letter .title {
+  :is(.letter, .read) :is(.author, .title) {
     font-size: 0.55em;
   }
 
-  .letter :is(.from, .about) {
+  :is(.letter, .read) :is(.from, .about) {
     font-size: 0.5em;
   }
 }
@@ -279,7 +329,7 @@ body {
 
 .links {
   position: absolute;
-  bottom: max(16px, env(safe-area-inset-bottom));
+  bottom: calc(max(16px, env(safe-area-inset-bottom)) + 50px);
   left: 50%;
   display: flex;
   justify-content: center;
@@ -288,7 +338,6 @@ body {
   width: max-content;
   max-width: 100vw;
   transform: translateX(-50%);
-  text-shadow: 0 0 2px rgb(2 32 40 / 85%), 0 1px 6px rgb(2 32 40 / 85%), 0 0 14px rgb(2 32 40 / 70%);
 }
 
 .words :is(.links a, .links button, .put-away) {
@@ -296,23 +345,12 @@ body {
   align-items: center;
   min-height: 44px;
   padding: 0 12px;
-  color: inherit;
-  font-size: clamp(24px, 2.36vw, 40px);
-  font-style: normal;
+  font-size: clamp(22px, 2vw, 31px);
   letter-spacing: 0;
-  text-decoration: none;
   white-space: nowrap;
 }
 
-.words .links a:is(:hover, :focus-visible),
-.words .links button:hover {
-  outline: none;
-  text-decoration: underline 1px;
-  text-underline-offset: 0.25em;
-}
-
 .pond[data-mood][data-links] .another,
-.pond:is([data-mood="okay"], [data-mood="good"])[data-links] .leave-one,
 .pond[data-mood="heavy"] .help,
 .pond[data-mood="okay"]:not([data-words="water"], [data-letter="open"], [data-links], [data-leave]) .open-one,
 .pond[data-letter="open"] .put-away {
@@ -321,12 +359,12 @@ body {
 
 @media (max-aspect-ratio: 1) {
   .links {
-    bottom: 13.5vh;
+    bottom: calc(12.5vh + 46px);
   }
 
-  .words :is(.links a, .links button) {
-    padding: 0 8px;
-    font-size: clamp(20px, 5.9vw, 30px);
+  .words :is(.links a, .links button, .golden) {
+    padding: 0 9px;
+    font-size: clamp(19px, 5.7vw, 29px);
   }
 }
 
@@ -524,7 +562,7 @@ body {
   border-radius: 20px;
 }
 
-/* Who it is for: eight quiet lines. */
+/* Who it is for: anyone, or one of eight quiet lines. */
 .whom {
   position: absolute;
   top: 44%;
@@ -545,8 +583,15 @@ body {
   line-height: 1.2;
 }
 
+.words .or-whom {
+  margin: 0.25em 0 0.05em;
+  font-size: clamp(19px, 1.6vw, 25px);
+  line-height: 1.2;
+  opacity: 0.85;
+}
+
 .words .whom button {
-  min-height: max(44px, 6.1vh);
+  min-height: clamp(44px, 5.6vh, 56px);
   padding: 0 18px;
   font-size: clamp(24px, 2.15vw, 33px);
 }
@@ -730,7 +775,7 @@ body {
   }
 
   .words .whom button {
-    min-height: max(44px, 5.8vh);
+    min-height: clamp(42px, 5.2vh, 52px);
   }
 
   .words .count {
@@ -861,9 +906,9 @@ body {
   top: 0;
   left: 0;
   width: 104px;
-  height: 112px;
+  height: 60px;
   padding: 0;
-  font-size: 24px;
+  font-size: 28px;
 }
 
 .yours span {
@@ -877,7 +922,7 @@ body {
   transition: opacity 1.6s ease;
 }
 
-.yours:is([data-said], :hover, :focus-visible) span {
+.yours[data-said] span {
   opacity: 0.94;
 }
 
@@ -897,11 +942,9 @@ body {
 .words .find-mine {
   position: absolute;
   top: max(12px, env(safe-area-inset-top));
-  left: max(118px, calc(env(safe-area-inset-left) + 118px));
+  left: max(12px, env(safe-area-inset-left));
   min-height: 44px;
-  font-size: clamp(22px, 1.7vw, 28px);
-  font-style: normal;
-  text-shadow: 0 0 2px rgb(2 32 40 / 85%), 0 1px 6px rgb(2 32 40 / 85%), 0 0 14px rgb(2 32 40 / 70%);
+  font-size: clamp(21px, 1.7vw, 27px);
 }
 
 /* What each moment offers. */
@@ -1011,11 +1054,29 @@ body {
   transition: opacity 0.3s ease;
 }
 
-.pond:not([data-leave], [data-letter="open"]):is([data-phase="gone"], [data-phase="resting"])[data-mine] .find-mine {
+.pond:not([data-leave], [data-letter="open"])[data-mine] .find-mine {
   visibility: visible;
   opacity: 1;
   pointer-events: auto;
   transition: opacity 1.4s ease;
+}
+
+.pond:not([data-leave]) .main-links:not([data-away]) button {
+  visibility: visible;
+  opacity: 1;
+  pointer-events: auto;
+  transition: opacity 0.9s ease;
+}
+
+.main-links[data-away] button {
+  transition: opacity 0.5s ease, visibility 0s 0.5s;
+}
+
+.pond[data-calm]:not([data-leave], [data-letter="open"]) .thing[data-out] {
+  visibility: visible;
+  opacity: 1;
+  pointer-events: auto;
+  transition: opacity 1.8s ease;
 }
 
 /* Ready to be read out as soon as it is written. */
@@ -1092,55 +1153,8 @@ body {
   outline-offset: 3px;
 }
 
-/* The small folded paper, half under a pad. */
-.words .corner {
-  --x: 58px;
-  --y: 31%;
-  --wide: 86px;
-  position: absolute;
-  top: var(--y);
-  left: var(--x);
-  width: max(var(--wide), 48px);
-  height: max(var(--wide) * 1.25, 60px);
-  padding: 0;
-  transform: translate(-50%, -50%);
-  visibility: visible;
-  opacity: 1;
-  pointer-events: auto;
-}
-
-.corner img {
-  position: absolute;
-  inset: 50% auto auto 50%;
-  width: 170%;
-  transform: translate(-50%, -50%) rotate(20deg);
-  transition: transform 0.5s ease;
-}
-
-.corner:hover img {
-  transform: translate(-50%, -54%) rotate(24deg) scale(1.06);
-}
-
-.corner[data-drawn] img {
-  display: none;
-}
-
-.words .corner:focus-visible {
-  outline: 2px solid #f6eedf;
-  outline-offset: 4px;
-  border-radius: 10px;
-}
-
-.pond:is([data-leave], [data-play]) .words .corner {
-  pointer-events: none;
-}
-
-.pond[data-leave] .words .corner {
-  visibility: hidden;
-}
-
 /* While the paper is unfolded, everything else steps back. */
-.pond[data-paper] .words > :not(.corner) {
+.pond[data-paper] .words > * {
   opacity: 0 !important;
   transition: opacity 0.4s ease;
 }
@@ -1174,8 +1188,8 @@ body {
   color: #0f3436;
   font-family: "Instrument Serif", Georgia, serif;
   filter: drop-shadow(0 18px 26px rgb(2 32 40 / 42%));
-  transform: translate(-32vw, -18vh) rotate(-7deg) scale(0.2);
-  transition: transform 0.8s cubic-bezier(0.25, 0.8, 0.3, 1);
+  transform: translateY(5vh) rotate(-1.5deg) scale(0.94);
+  transition: transform 0.8s cubic-bezier(0.25, 0.8, 0.3, 1), opacity 0.45s ease;
 }
 
 @supports (height: 94svh) {
@@ -1291,6 +1305,10 @@ body {
   opacity: 0.78;
 }
 
+.page li img.breathe {
+  filter: drop-shadow(0 0 7px rgb(255 178 82 / 85%));
+}
+
 .page li img {
   align-self: center;
   width: calc(var(--tall) * 0.074);
@@ -1328,43 +1346,265 @@ body {
   }
 }
 
-/* The little things that float: the pond draws them, these make them buttons. */
-.words .thing {
-  --wide: 80px;
+/* One subject's letters, one after another, on the same paper as in the pond. */
+.reader {
+  /* Half the height of a full sheet, and where its middle is. */
+  --tall: min(18.2vw, 30.6vh);
+  --middle: 45%;
   position: absolute;
-  width: max(var(--wide), 56px);
-  height: max(var(--wide), 56px);
-  padding: 0;
-  font-size: clamp(20px, 1.6vw, 26px);
-  transform: translate(-50%, -50%);
+  inset: 0;
+  visibility: hidden;
+  opacity: 0;
+  color: #f6eedf;
+  font-family: "Instrument Serif", Georgia, serif;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  transition: opacity 0.35s ease, visibility 0s 0.35s;
 }
 
-.words .thing:not([hidden]) {
+.pond[data-paper="reading"] .reader {
   visibility: visible;
   opacity: 1;
-  pointer-events: auto;
+  transition: opacity 0.6s ease 0.2s;
 }
 
-.thing span {
-  position: absolute;
-  top: calc(50% + max(var(--wide), 56px) * 0.5);
-  left: 50%;
-  white-space: nowrap;
-  text-shadow: 0 0 2px rgb(2 32 40 / 85%), 0 1px 6px rgb(2 32 40 / 85%), 0 0 14px rgb(2 32 40 / 70%);
-  transform: translateX(-50%);
+.pond[data-paper="reading"] .lined {
+  visibility: hidden;
   opacity: 0;
+  transition: opacity 0.45s ease, visibility 0s 0.45s;
+}
+
+.read {
+  top: var(--middle);
+  left: 50%;
+  visibility: inherit;
+  opacity: 1;
+  filter: drop-shadow(0 16px 24px rgb(2 32 40 / 40%));
+  transition: opacity 0.4s ease, translate 0.5s ease;
+}
+
+:root[data-mode="night"] .read {
+  filter: brightness(0.88) saturate(0.85) drop-shadow(0 16px 24px rgb(2 20 28 / 60%));
+}
+
+.read:is([data-goes="on"], [data-goes="off"]) {
+  opacity: 0;
+  translate: -18px 0;
+  transition-duration: 0.25s;
+}
+
+.read[data-goes="off"] {
+  translate: 18px 0;
+}
+
+.read:is([data-goes="in"], [data-goes="back"]) {
+  opacity: 0;
+  translate: 18px 0;
+  transition: none;
+}
+
+.read[data-goes="back"] {
+  translate: -18px 0;
+}
+
+.reader button {
+  margin: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.reader .leaf {
+  position: absolute;
+  top: var(--middle);
+  left: calc(50% - min(31vw, 52vh));
+  display: grid;
+  place-items: center;
+  width: 76px;
+  height: 88px;
+  padding: 0;
+  color: #ffd67e;
+  transform: translate(-50%, -50%);
   transition: opacity 0.4s ease;
 }
 
-.thing:is(:hover, :focus-visible) span {
-  opacity: 1;
+.reader .leaf.after {
+  left: calc(50% + min(31vw, 52vh));
 }
 
-.words .thing:focus-visible {
+.leaf:disabled {
+  opacity: 0.22;
+  cursor: default;
+}
+
+.leaf svg {
+  width: 26px;
+  fill: none;
+  stroke: currentcolor;
+  stroke-width: 2.2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  filter: drop-shadow(0 1px 4px rgb(2 32 40 / 80%));
+}
+
+.reader :is(.place, .leave-next, .to-list) {
+  position: absolute;
+  top: calc(var(--middle) + var(--tall) + 12px);
+  left: 50%;
+  min-height: 44px;
+  margin: 0;
+  padding: 0 14px;
+  font-size: clamp(20px, 1.6vw, 25px);
+  line-height: 44px;
+  white-space: nowrap;
+  transform: translateX(-50%);
+}
+
+.reader .place {
+  text-shadow: 0 0 2px rgb(2 32 40 / 85%), 0 1px 6px rgb(2 32 40 / 85%);
+}
+
+.reader .leave-next {
+  visibility: hidden;
+  font-size: clamp(24px, 2vw, 31px);
+}
+
+.pond[data-paper="reading"] .reader[data-end] .leave-next {
+  visibility: visible;
+}
+
+.reader .to-list {
+  top: calc(var(--middle) + var(--tall) + 62px);
+}
+
+.reader button:focus-visible {
   outline: 2px solid #f6eedf;
-  outline-offset: 2px;
-  border-radius: 24px;
-  text-decoration: none;
+  outline-offset: -3px;
+  border-radius: 14px;
+}
+
+@media (max-aspect-ratio: 1) {
+  .reader {
+    --tall: min(55.7vw, 26.6vh);
+    --middle: 43%;
+  }
+
+  .reader .leaf {
+    top: calc(var(--middle) + var(--tall) + 36px);
+    left: calc(50% - 112px);
+  }
+
+  .reader .leaf.after {
+    left: calc(50% + 112px);
+  }
+
+  .reader .to-list {
+    top: calc(var(--middle) + var(--tall) + 78px);
+  }
+
+  .reader .leave-next {
+    top: calc(var(--middle) + var(--tall) + 78px);
+  }
+
+  .reader[data-end] .to-list {
+    top: calc(var(--middle) + var(--tall) + 134px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .read {
+    translate: none !important;
+  }
+}
+
+/* The little things to do: golden words that hardly move. */
+.things {
+  --drift-x: 15;
+  --drift-y: 9;
+}
+
+@media (max-width: 599px), (max-height: 599px) {
+  .things {
+    --drift-x: 7;
+    --drift-y: 6;
+  }
+}
+
+.words .thing {
+  position: absolute;
+  min-height: 44px;
+  padding: 0 8px;
+  font-size: clamp(22px, 1.9vw, 30px);
+  white-space: nowrap;
+  transform: translate(-50%, -50%);
+  animation: drift-x 29s ease-in-out -11s infinite alternate;
+}
+
+.thing span {
+  display: inline-block;
+  text-decoration: inherit;
+  animation: drift-y 19s ease-in-out -7s infinite alternate;
+}
+
+.thing:nth-child(2n) {
+  animation-duration: 34s;
+  animation-direction: alternate-reverse;
+}
+
+.thing:nth-child(3n) {
+  animation-duration: 25s;
+  animation-delay: -19s;
+}
+
+.thing:nth-child(2n) span {
+  animation-duration: 23s;
+  animation-delay: -3s;
+}
+
+.thing:nth-child(3n + 1) span {
+  animation-duration: 27s;
+  animation-direction: alternate-reverse;
+}
+
+/* It holds still for whoever is about to tap it. */
+.thing:is(:hover, :focus-visible),
+.thing:is(:hover, :focus-visible) span {
+  animation-play-state: paused;
+}
+
+@keyframes drift-x {
+  from {
+    translate: calc(var(--drift-x) * -1px) 0;
+  }
+  to {
+    translate: calc(var(--drift-x) * 1px) 0;
+  }
+}
+
+@keyframes drift-y {
+  from {
+    translate: 0 calc(var(--drift-y) * -1px);
+  }
+  to {
+    translate: 0 calc(var(--drift-y) * 1px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .thing,
+  .thing span {
+    animation: none;
+  }
+}
+
+.words :is(.golden, .links a, .links button, .thing, .find-mine):focus-visible {
+  outline: 2px solid #f6eedf;
+  outline-offset: 0;
+  border-radius: 14px;
 }
 
 /* While one is open, everything else steps back. */
@@ -1696,7 +1936,7 @@ body {
 }
 
 /* On a stranger's own words only: a small way to say that they should not be here. */
-.letter .report {
+:is(.letter, .read) .report {
   position: absolute;
   right: 6%;
   bottom: 2.5%;
@@ -1709,19 +1949,21 @@ body {
   white-space: nowrap;
 }
 
+.read[data-reportable] .report,
 .pond[data-stranger][data-letter="open"]:not([data-leave]) .letter .report {
   display: flex;
   pointer-events: auto;
   animation: report-comes 1s ease 2.2s backwards;
 }
 
-.letter .report:not([data-step="ask"]) {
+:is(.letter, .read) .report:not([data-step="ask"]) {
   right: 0;
   left: 0;
   justify-content: center;
   color: #0f3436;
 }
 
+.read .report button,
 .pond[data-letter="open"] .letter .report button {
   visibility: visible;
   opacity: 1;
@@ -1737,11 +1979,11 @@ body {
   text-underline-offset: 0.22em;
 }
 
-.letter .report button:hover {
+:is(.letter, .read) .report button:hover {
   text-decoration-color: currentcolor;
 }
 
-.letter .report button:focus-visible {
+:is(.letter, .read) .report button:focus-visible {
   outline: 2px solid #0f3436;
   outline-offset: -6px;
   border-radius: 10px;
@@ -1781,5 +2023,51 @@ body {
 
   .play .hint {
     bottom: 58px;
+  }
+}
+
+/* Very short screens: the arrows choose koi and colors, and the list takes less room. */
+@media (max-height: 599px) {
+  .leaving .row {
+    display: none;
+  }
+
+  .whom {
+    top: 48%;
+  }
+
+  .words .for-whom {
+    margin-bottom: 0;
+    font-size: 27px;
+  }
+
+  .words .or-whom {
+    margin: 0;
+    font-size: 18px;
+  }
+
+  .words .whom button {
+    min-height: min(44px, 6.6vh);
+    font-size: 22px;
+    line-height: 1.1;
+  }
+}
+
+@media (max-height: 599px) and (min-aspect-ratio: 1) {
+  .whom {
+    display: grid;
+    grid-template-columns: auto auto;
+    column-gap: 10px;
+    width: max-content;
+    left: 50%;
+    justify-items: center;
+  }
+
+  .whom > :is(p, .anyone) {
+    grid-column: 1 / -1;
+  }
+
+  .words .whom button {
+    min-height: min(44px, 11vh);
   }
 }

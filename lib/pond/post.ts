@@ -11,14 +11,16 @@ import type { Swimmer } from "./swim";
 import { ahead, bring, easiest, Way, type Goal, type Point } from "./way";
 import type { Choice } from "./words";
 
-/** Asked: a letter was chosen from the paper, or the visitor's own koi, without saying how today is. */
+/** Asked: they chose something else to do, without saying how today is. */
 export type Manner = Choice | "asked";
 
 /** How long after the letter comes out the quiet links appear, in seconds. */
-export const LINKS_AFTER: Record<Manner, number> = { heavy: 10, okay: 6, good: 6, asked: 5 };
+export const LINKS_AFTER: Record<Choice, number> = { heavy: 10, okay: 6, good: 6 };
 
 /** How long the small question stays away once there is no letter to read, in seconds. */
 export const RETURN = 60;
+/** And how soon the question itself is back, for someone who has not answered it. */
+export const HOME = 1.2;
 
 /** Leaning toward where something wants to be. */
 const toward = (now: number, goal: number, dt: number, seconds: number) => now + (goal - now) * (1 - Math.exp(-dt / seconds));
@@ -160,8 +162,6 @@ export class Post {
   private stage: Stage = "none";
   private clock = 0;
   private choice: Manner | null = null;
-  /** The subject chosen from the paper, for this letter and the next ones. */
-  private about: string | null = null;
   /** The visitor's own letter is the one on the sheet. */
   private mine: { words: Words; from: string } | null = null;
   /** Seconds since the letter came out; the links wait for it. */
@@ -266,7 +266,7 @@ export class Post {
     } else {
       this.settled = false;
       this.nextBud = 2;
-      this.linked = this.choice !== null;
+      this.linked = this.choice !== null && !this.asked;
       this.page.links(this.linked);
     }
   }
@@ -281,9 +281,19 @@ export class Post {
     return [this.errand?.koi, ...this.carriers.map((c) => c.koi)];
   }
 
-  /** How long the small question stays away once there is no letter to read. Shorter when nobody has answered it. */
+  /** Nobody has said how today is. */
+  get asked() {
+    return this.choice === "asked";
+  }
+
+  /** How long the question stays away once there is no letter to read. */
   get patience() {
-    return this.choice === "asked" && !this.about ? RETURN / 6 : RETURN;
+    return this.asked ? HOME : RETURN;
+  }
+
+  /** Something else still needs the middle: the question waits. */
+  wait() {
+    this.quiet = 0;
   }
 
   /** Seconds without a letter, once there has been one to read. */
@@ -311,23 +321,17 @@ export class Post {
     this.clock = 0;
   }
 
-  /** Letters chosen by subject come one by one, brought by a koi, whatever the day is. */
-  private get manner(): Manner | null {
-    return this.about && this.choice === "okay" ? "asked" : this.choice;
-  }
-
   private get heavy() {
     return this.choice === "heavy";
   }
 
   /** The next letter someone left that suits this moment. */
   private nextGift() {
-    return this.mail?.next(this.heavy, this.about, this.carriers.map((c) => c.gift)) ?? null;
+    return this.mail?.next(this.heavy, this.carriers.map((c) => c.gift)) ?? null;
   }
 
-  begin(choice: Manner, about: string | null = null) {
+  begin(choice: Manner) {
     this.choice = choice;
-    this.about = about;
     this.mine = null;
     this.mood = { heavy: -1, okay: 0, good: 1, asked: 0 }[choice];
     this.school.tempo = { heavy: 0.72, okay: 1, good: 1.14, asked: 1 }[choice];
@@ -338,48 +342,35 @@ export class Post {
     this.quiet = 0;
     this.more = false;
     this.waited = 0;
-    if (choice === "okay" || (choice === "asked" && !about)) {
+    if (choice === "okay" || choice === "asked") {
       this.enter("none");
       this.nextBud = 2.6;
       if (choice === "okay") void this.mail?.ask(3);
     } else {
-      if (about) void this.mail?.ask(1, about);
       this.enter("waiting");
     }
     if (choice === "good") this.scatter();
   }
 
-  /** A subject was chosen from the paper: a letter about that comes next. */
-  bring(about: string) {
-    if (!this.choice) return;
-    this.about = about;
-    this.mine = null;
-    void this.mail?.ask(1, about);
-    // On an okay day the buds make way for it.
-    this.carriers.forEach((c) => c.lotus.leave());
-    this.carriers = [];
-    this.page.buds([]);
-    if (this.stage === "opening" || this.coming) return;
-    this.more = true;
-    this.waited = 0;
-    if (!this.heavy) this.unlink();
-    this.close();
-  }
-
-  /** The visitor's own letter comes out of the bud beside their own koi. */
-  openMine(koi: Swimmer, lotus: Lotus, words: Words, from: string) {
+  /** The visitor's own letter comes up from beside their own koi. */
+  openMine(koi: Swimmer, words: Words, from: string) {
     if (!this.choice || this.stage !== "none" || this.paused) return false;
     this.free();
     this.mine = { words, from };
     this.gift = null;
-    const flower = this.lotuses.find((l) => l.shown === 0 && l.shownTo === 0) ?? this.lotuses[3];
-    flower.take(koi, lotus.side);
-    Object.assign(flower, { x: lotus.x, y: lotus.y, turn: lotus.turn, size: lotus.size, bloom: lotus.bloom, bloomTo: lotus.bloom, shown: 1, shownTo: 1 });
-    this.unlink();
-    const way = new Way(koi, koi.heading, ahead(koi, koi.heading, 1.1), koi.heading);
-    this.errand = send(koi, way, Math.min(koi.speed, 0.8));
-    this.openLetter(flower);
+    this.from = null;
+    this.page.put(words, from);
+    this.sheet.layout(this.half.x, this.half.y);
+    this.start = { x: koi.x, y: koi.y, size: 0.62, turn: 0 };
+    this.enter("out");
+    if (this.since < 0) this.since = 0;
+    this.page.open(true);
     return true;
+  }
+
+  /** A letter that has been read is still drifting off. */
+  get folding() {
+    return this.gone.age < 100;
   }
 
   /** A letter, or a koi with one, is here or on its way. */
@@ -397,7 +388,7 @@ export class Post {
   /** Back to how it was before anyone answered. */
   end() {
     if (this.stage === "open" || this.stage === "out") this.close();
-    this.choice = this.about = this.mine = null;
+    this.choice = this.mine = null;
     this.mood = 0;
     this.school.tempo = 1;
     this.page.mood(null);
@@ -499,9 +490,8 @@ export class Post {
   private openLetter(lotus: Lotus) {
     this.from = lotus;
     lotus.bloomTo = 2;
-    if (this.mine) this.page.put(this.mine.words, this.mine.from);
-    else this.page.write(this.gift, this.heavy, this.about);
-    if (this.gift && !this.mine) this.mail?.open(this.gift, this.about);
+    this.page.write(this.gift, this.heavy);
+    if (this.gift) this.mail?.open(this.gift);
     this.sheet.layout(this.half.x, this.half.y);
     this.enter("opening");
   }
@@ -509,7 +499,7 @@ export class Post {
   /** A bud beside a koi was chosen. */
   pick(index: number) {
     const carrier = this.carriers[index];
-    if (this.manner !== "okay" || this.stage !== "none" || !carrier) return;
+    if (this.choice !== "okay" || this.stage !== "none" || !carrier) return;
     const { koi, lotus } = carrier;
     this.mine = null;
     this.gift = carrier.gift;
@@ -539,7 +529,7 @@ export class Post {
   }
 
   update(dt: number) {
-    const choice = this.manner;
+    const { choice } = this;
     this.time += dt;
     this.haste = toward(this.haste, this.hurried && this.coming ? 1.9 : 1, dt, 0.4);
     const quick = dt * this.haste;
@@ -554,7 +544,7 @@ export class Post {
 
     if (choice === "okay") this.tend(dt);
     const settled = this.stage === "none" ? !this.more : this.readable || this.stage === "folding";
-    if (choice && !this.linked && !this.paused && settled && this.since > LINKS_AFTER[choice] && !(choice === "asked" && !this.about)) {
+    if (choice && !this.linked && !this.paused && choice !== "asked" && settled && this.since > LINKS_AFTER[choice]) {
       this.linked = true;
       this.page.links(true);
     }
@@ -598,7 +588,7 @@ export class Post {
     }
 
     this.carry(dt);
-    for (const lotus of this.lotuses) lotus.update(quick, this.half, choice === "okay" ? this.school.keep : undefined);
+    for (const lotus of this.lotuses) lotus.update(quick, this.half, choice === "okay" || !this.active ? this.school.keep : undefined);
     this.float(dt);
   }
 
@@ -660,7 +650,7 @@ export class Post {
         if (this.since < 0) this.since = 0;
         this.page.open(true);
         // Its koi moves aside to where it will rest.
-        if (this.manner !== "okay" && !this.mine && this.errand && !this.settled) {
+        if (this.choice !== "okay" && this.errand && !this.settled) {
           this.settled = true;
           const { koi } = this.errand;
           const { way } = easiest(koi, koi.heading, this.resting(from.side), koi.length, this.half);
@@ -677,10 +667,10 @@ export class Post {
         const y = start.y + (middle.y - start.y) * rise + 0.35 * Math.sin(rise * Math.PI);
         const turn = start.turn * (1 - rise) + (wide ? 0 : (Math.PI / 2) * rise);
         const swap = smooth(t, 1.35, 1.75);
-        letter.set(x, y, start.size + (goal * small - start.size) * rise, turn, 1 - smooth(t, 1.6, 1.85));
+        letter.set(x, y, start.size + (goal * small - start.size) * rise, turn, (this.mine ? smooth(t, 0, 0.7) : 1) * (1 - smooth(t, 1.6, 1.85)));
         const scale = small + (1 - small) * smooth(t, 1.5, 3.9);
         sheet.set(x + sway.x * swap, y + sway.y * swap, scale, sway.turn * swap, smooth(t, 2.5, 4.0), smooth(t, 1.7, 3.2), clamp((t - 3.3) / 2.5, 0, 1), swap);
-        if ((this.manner === "okay" || this.mine) && t > 2.2 && this.errand) {
+        if (this.choice === "okay" && t > 2.2 && this.errand) {
           this.free();
           from?.leave();
         }
@@ -703,7 +693,7 @@ export class Post {
       }
       if (t > 1.85) {
         this.enter("none");
-        if (this.manner === "okay") this.nextBud = Math.max(this.nextBud, 3);
+        if (this.choice === "okay") this.nextBud = Math.max(this.nextBud, 3);
       }
     } else {
       sheet.set(0, 0, 1, 0, 0, 0, 0, 0);

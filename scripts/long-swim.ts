@@ -1,8 +1,9 @@
 /**
  * Watches the koi for a long time without drawing them.
  * Run: npm run test:swim            (or: npm run test:swim -- 1,2,3 phone)
- * Koi take turns under the lily pads all the while. Add "links" for a pond with links along the bottom.
+ * Koi take turns under the lily pads all the while. Add "words" for the first screen, with everything that is written on it.
  */
+import first from "./first-screen.json";
 import { seeded } from "../lib/pond/random";
 import { padsIn } from "../lib/pond/floating";
 import { FISH, lineUp, roomFor, School } from "../lib/pond/school";
@@ -13,7 +14,9 @@ const MINUTES = 10;
 const HZ = 60;
 const EVERY = 6; // look ten times a second
 const seeds = (process.argv[2] ?? "1,2,3,4,5,6").split(",").map(Number);
-const links = process.argv.includes("links");
+const written = process.argv.includes("words");
+/** The question, its answers, the two links and the golden words, in pixels as the page lays them out: left, top, width, height. */
+const FIRST: Record<string, number[][]> = first;
 /** What people might have left. */
 const LEFT = ["ogon", "tancho", "tancho", "kohaku", "showa", "ogon", "asagi", "platinum", "shusui", "bekko", "sanke", "hi-utsuri", "kohaku"];
 const KOI = LEFT.map((art) => ({ art, color: "natural" }));
@@ -47,10 +50,10 @@ for (const { name, width, height } of screens) {
       turns.seed = seed;
       turns.resize(halfW, halfH);
       turns.welcome(KOI, true);
-      if (links) {
-        const wide = halfW > halfH;
-        const text = { x: 0, y: -halfH * (wide ? 0.92 : 0.69), halfWidth: wide ? 3.1 : 3.8, halfHeight: 0.24, seen: true };
-        school.keep.set([text], { x: halfW, y: halfH });
+      if (written) {
+        const u = (2 * halfW) / width;
+        const texts = FIRST[name].map(([x, y, w, h]) => ({ x: (x + w / 2) * u - halfW, y: halfH - (y + h / 2) * u, halfWidth: (w / 2) * u, halfHeight: (h / 2) * u, seen: true }));
+        school.keep.set(texts, { x: halfW, y: halfH });
       }
       const chance = seeded(seed + 999);
       const anchors = school.koi.map((k) => ({ x: k.x, y: k.y, since: 0 }));
@@ -195,7 +198,7 @@ for (const { name, width, height } of screens) {
         `  three close ${percent(total.bunch, total.looks)}, longest ${total.longBunch.toFixed(1)} s; lying along another ${percent(total.stacked, total.looks)}, over 4 s ${percent(total.lingering, total.looks)}, longest ${total.longStacked.toFixed(1)} s\n` +
         `  longest in one place ${total.stuck.toFixed(0)} s, resting ${percent(total.resting, each)}, past two circles one way ${percent(total.dizzy, each)}, most ${total.circles.toFixed(1)}, sharpest bend ${total.fold.toFixed(2)}` +
         `\n  koi that changed places per minute ${(total.turns / minutes).toFixed(2)}` +
-        (links ? `, over the links ${percent(total.onWords, each)}, gone deep to pass them ${percent(total.dived, each)}` : "") +
+        (written ? `, over the words ${percent(total.onWords, each)}, gone deep to pass them ${percent(total.dived, each)}` : "") +
         (visit === "visited" ? `\n  near the visitor ${percent(total.near, total.visitLooks)}, slowest to settle after a tap ${total.settle.toFixed(1)} s` : ""),
     );
     if (verbose) console.log(perFish.map((p, n) => `    ${FISH[n].art}: edge ${percent(p.out, total.looks)} middle ${percent(p.middle, total.looks)} crossings/min ${(p.cross / minutes).toFixed(1)}`).join("\n"));

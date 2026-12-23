@@ -32,6 +32,8 @@ export class Opening {
   private path: Point[] = [];
   private half = { x: 0, y: 0 };
   private keepClear = true;
+  /** Something else has the page just now, so nothing here moves on. */
+  waits = false;
 
   constructor(
     private school: School,
@@ -179,13 +181,13 @@ export class Opening {
   }
 
   /** Nobody has said how today is, but they have chosen something else: the question makes way. */
-  dismiss(about: string | null = null) {
+  dismiss() {
     if (this.phase === "gone") return;
     const { words } = this;
     if (this.school.kohaku.guided) this.school.kohaku.follow(null);
     if (this.phase === "resting") words.sink("again", (l) => Math.abs(l.x) * 0.1);
     else for (const line of ["question", ...CHOICES] as Line[]) words.sink(line, (l) => 0.2 + 0.2 * Math.sin(l.x * 2.1 + l.y));
-    this.post.begin("asked", about);
+    this.post.begin("asked");
     this.go(1.2);
     this.enter("gone");
   }
@@ -212,6 +214,7 @@ export class Opening {
 
   update(dt: number) {
     this.clock += dt;
+    if (this.waits) this.post.wait();
     for (const ring of this.rings) ring.age += dt;
     while (this.rings.length && this.rings[0].age > 2.4) this.rings.shift();
     const { kohaku } = this.school;
@@ -226,7 +229,11 @@ export class Opening {
       words.wash = Math.min(Math.max(words.wash, due), words.wash + dt / 0.9);
       // Past the word, it eases off, so its turn stays in view.
       const turning = this.half.x > 6 ? kohaku.x > this.half.x * 0.3 : kohaku.x > this.half.x * 0.05;
-      if (kohaku.guided && turning) kohaku.follow({ path: this.path, speed: 1.1 });
+      if (kohaku.guided && turning) {
+        // Once there are golden words about, it finds its own way round them.
+        if (this.stage === "afloat") kohaku.follow(null);
+        else kohaku.follow({ path: this.path, speed: 1.1 });
+      }
     }
     if (this.stage === "coming" && this.clock > this.ready) {
       this.stage = "afloat";
@@ -245,6 +252,8 @@ export class Opening {
       }
       if (this.phase === "gone" && !this.keepClear) this.school.clearing = this.post.clearing;
       if (this.phase === "gone" ? this.post.idle > this.post.patience : this.clock > 3) {
+        // Whoever has not answered yet finds the question where it was.
+        if (this.phase === "gone" && this.post.asked) return this.again();
         this.stage = "done";
         words.of("again").forEach((l, i) => words.raise(l, i * 0.05));
         if (this.phase === "gone") this.enter("resting");
@@ -255,7 +264,7 @@ export class Opening {
     if (kohaku.arrived && this.phase !== "gone") kohaku.follow(null);
 
     if (this.phase === "asking") {
-      this.quiet = words.over ? 0 : this.quiet + dt;
+      this.quiet = words.over || this.waits ? 0 : this.quiet + dt;
       if (this.quiet > PATIENCE) {
         for (const line of ["question", ...CHOICES] as Line[]) words.sink(line, (l) => 0.5 + 0.5 * Math.sin(l.x * 2.1 + l.y));
         this.go(1.6);

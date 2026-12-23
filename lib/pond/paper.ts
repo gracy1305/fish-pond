@@ -1,42 +1,39 @@
-import type { Place } from "./corner";
+import type { Mail } from "./mail";
 import { make } from "./page-parts";
+import { readerOn } from "./reader";
 import { SUBJECTS } from "./subjects";
 import { THINGS, type Thing } from "./things";
 
 type Around = {
   art: (file: string) => string;
-  /** How many letters people have left for each subject. */
-  letters: () => Record<string, number>;
-  /** It is being looked at, or unfolded. */
-  notice: (noticed: boolean) => void;
+  mail: Mail;
   opened: (open: boolean) => void;
-  /** Bring a letter about this. */
-  bring: (subject: string) => void;
+  /** Leave a letter for the next person. */
+  leave: () => void;
   play: (thing: Thing) => void;
   /** Whether the pond can move, which the little things need. */
   moves: () => boolean;
+  byKeys: () => boolean;
   signal: AbortSignal;
 };
 
 type Tab = "letters" | "things";
 
-/** The small folded paper in the corner, and the tall lined sheet it unfolds into. */
-export function paperOn(root: HTMLElement, around: Around) {
-  const { signal } = around;
+/** The tall lined sheet behind "read letters": letters by subject, and little things to do. */
+export function paperOn(root: HTMLElement, opener: HTMLElement, around: Around) {
+  const { signal, mail } = around;
   let open = false;
+  /** The line whose letters are being read. */
+  let line: HTMLElement | null = null;
 
-  const corner = make(
-    "button", "corner", { "aria-label": "Unfold the paper: letters, and little things to do", "aria-expanded": "false" },
-    make("img", "", { src: around.art("paper-folded.webp"), alt: "", draggable: "false" }),
-  );
   const tab = (id: Tab, name: string) => make("button", "tab", { role: "tab", id: `tab-${id}`, "aria-controls": `page-${id}`, click: () => show(id) }, name);
   const tabs = { letters: tab("letters", "letters"), things: tab("things", "little things to do") };
   const counts = SUBJECTS.map(() => make("span", "many"));
-  const subjects = SUBJECTS.map((s, i) => make("li", "", {}, make("button", "", { click: () => choose(() => around.bring(s.id)) }, make("span", "", {}, s.name), counts[i])));
+  const subjects = SUBJECTS.map((s, i) => make("li", "", {}, make("button", "", { click: (e) => read(s.id, e.currentTarget as HTMLElement) }, make("span", "", {}, s.name), counts[i])));
   const things = THINGS.map(({ id, name, art }) =>
     make(
       "li", "", {},
-      make("button", "", { click: () => choose(() => around.play(id)) }, make("img", art === "cloud" ? "cloud" : "", { src: art === "cloud" ? CLOUD : around.art(`${art}.webp`), loading: "lazy", alt: "", draggable: "false" }), make("span", "", {}, name)),
+      make("button", "", { click: () => choose(() => around.play(id)) }, make("img", art === "cloud" ? "cloud" : id, { src: art === "cloud" ? CLOUD : around.art(`${art}.webp`), loading: "lazy", alt: "", draggable: "false" }), make("span", "", {}, name)),
     ),
   );
   const sorry = make("p", "sorry", { hidden: true }, "these need moving water, and this device can’t show it right now.");
@@ -44,14 +41,14 @@ export function paperOn(root: HTMLElement, around: Around) {
     letters: make("div", "page", { role: "tabpanel", id: "page-letters", "aria-labelledby": "tab-letters" }, make("h2", "", {}, "letters for someone who…"), make("ul", "", { role: "list" }, ...subjects)),
     things: make("div", "page", { role: "tabpanel", id: "page-things", "aria-labelledby": "tab-things" }, sorry, make("ul", "", { role: "list" }, ...things)),
   };
-  const fold = make("button", "fold", { click: () => close() }, "fold the paper");
+  const fold = make("button", "fold", { click: () => close() }, "back to the pond");
   const sheet = make("div", "lined", { role: "dialog", "aria-modal": "true", "aria-label": "Letters and little things to do" }, make("div", "tabs", { role: "tablist" }, tabs.letters, tabs.things), pages.letters, pages.things, fold);
-  const veil: HTMLElement = make("div", "unfolded", { click: (e) => e.target === veil && close() }, sheet);
+  const reader = readerOn({ mail, byKeys: around.byKeys, back: () => list(), leave: () => choose(around.leave), signal });
+  const veil: HTMLElement = make("div", "unfolded", { click: (e) => e.target === veil && !line && close() }, sheet, reader.box);
   veil.inert = true;
   const words = root.querySelector(".words") as HTMLElement;
-  words.append(corner);
   root.insertBefore(veil, words.nextSibling);
-  signal.addEventListener("abort", () => [corner, veil].forEach((e) => e.remove()));
+  signal.addEventListener("abort", () => veil.remove());
 
   const show = (id: Tab) => {
     for (const t of ["letters", "things"] as const) {
@@ -62,12 +59,27 @@ export function paperOn(root: HTMLElement, around: Around) {
   };
   show("letters");
 
-  const count = () => {
-    const letters = around.letters();
+  /** Only approved letters are counted. The visitor's own is there for them whether it is or not. */
+  const count = () =>
     SUBJECTS.forEach(({ id }, i) => {
-      const n = letters[id] ?? 0;
-      counts[i].textContent = n > 0 ? `${n} ${n === 1 ? "letter" : "letters"}` : "";
+      const n = mail.letters[id] ?? 0;
+      const own = mail.ownAbout(id).length > 0;
+      counts[i].textContent = own && !n ? "yours" : `${own ? "yours + " : ""}${n} ${n === 1 ? "letter" : "letters"}`;
     });
+  const read = (subject: string, from: HTMLElement) => {
+    line = from;
+    root.dataset.paper = "reading";
+    sheet.inert = true;
+    reader.open(subject);
+  };
+  /** Back to the list, where they were. */
+  const list = () => {
+    reader.close();
+    root.dataset.paper = "list";
+    sheet.inert = false;
+    count();
+    if (around.byKeys()) line?.focus({ preventScroll: true });
+    line = null;
   };
   const unfold = () => {
     if (open || root.dataset.leave || root.dataset.play) return;
@@ -78,37 +90,41 @@ export function paperOn(root: HTMLElement, around: Around) {
     things.forEach((li) => ((li.firstElementChild as HTMLButtonElement).disabled = still));
     // Only fetched once somebody unfolds it.
     sheet.style.setProperty("--lined", `url("${new URL(around.art("paper-lined.webp"), location.href)}")`);
-    root.dataset.paper = "";
+    root.dataset.paper = "list";
+    sheet.inert = false;
     words.inert = true;
     veil.inert = false;
-    corner.setAttribute("aria-expanded", "true");
     around.opened(true);
     (tabs.letters.tabIndex === 0 ? tabs.letters : tabs.things).focus({ preventScroll: true });
   };
   const close = (back = true) => {
     if (!open) return;
     open = false;
+    if (line) reader.close();
+    line = null;
     delete root.dataset.paper;
     words.inert = false;
     veil.inert = true;
-    corner.setAttribute("aria-expanded", "false");
     around.opened(false);
-    if (back) corner.focus({ preventScroll: true });
-    around.notice(false);
+    if (back) opener.focus({ preventScroll: true });
   };
   const choose = (then: () => void) => {
     close(false);
     then();
   };
 
-  corner.addEventListener("click", unfold, { signal });
-  for (const e of ["pointerenter", "focus"]) corner.addEventListener(e, () => around.notice(true), { signal });
-  for (const e of ["pointerleave", "blur"]) corner.addEventListener(e, () => around.notice(false), { signal });
+  opener.addEventListener("click", unfold, { signal });
+  window.addEventListener("resize", () => line && reader.fit(), { signal });
   document.addEventListener("keydown", (e) => {
     if (!open) return;
     if (e.key === "Escape") {
       e.stopImmediatePropagation();
-      return close();
+      return line ? list() : close();
+    }
+    if (line) {
+      if (e.key === "ArrowRight") reader.turn(1);
+      else if (e.key === "ArrowLeft") reader.turn(-1);
+      return;
     }
     if ((e.key === "ArrowRight" || e.key === "ArrowLeft") && e.target instanceof HTMLElement && e.target.role === "tab") {
       const next = tabs.letters.tabIndex === 0 ? "things" : "letters";
@@ -122,14 +138,6 @@ export function paperOn(root: HTMLElement, around: Around) {
       return open;
     },
     close,
-    count,
-    /** The pond draws the folded paper itself, here. */
-    place({ x, y, wide }: Place) {
-      corner.dataset.drawn = "";
-      corner.style.setProperty("--x", `${(x * 100).toFixed(2)}%`);
-      corner.style.setProperty("--y", `${(y * 100).toFixed(2)}%`);
-      corner.style.setProperty("--wide", `${(wide * 100).toFixed(2)}vw`);
-    },
   };
 }
 

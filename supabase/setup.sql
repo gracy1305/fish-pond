@@ -15,11 +15,12 @@ create table if not exists public.koi (
   -- waiting: a note nobody has read yet. Change it to shown to approve it, or to hidden.
   state public.letter_state not null default 'waiting',
   note text,
+  -- Who it is for, or empty for anyone at all.
   subject text,
   left_at timestamptz not null default now(),
   koi text not null check (koi in ('kohaku', 'tancho', 'asagi', 'sanke', 'hi-utsuri', 'platinum', 'ogon', 'showa', 'shusui', 'bekko')),
   color text not null default 'natural',
-  quote smallint check (quote between 1 and 14),
+  quote smallint check (quote between 1 and 25),
   -- How often it has been found, so the ones found least can go next.
   delivered integer not null default 0,
   -- On its way to someone just now.
@@ -40,10 +41,11 @@ do $$ begin
   end if;
 end $$;
 
-alter table public.koi drop constraint if exists koi_color_known, drop constraint if exists koi_subject_known, drop constraint if exists koi_words;
+alter table public.koi drop constraint if exists koi_color_known, drop constraint if exists koi_subject_known, drop constraint if exists koi_words, drop constraint if exists koi_quote_check;
 alter table public.koi
   add constraint koi_color_known check (color in ('natural', 'sunset-orange', 'deep-red', 'gold', 'blush-pink', 'indigo', 'ink-black')),
   add constraint koi_subject_known check (subject in ('failed', 'abandoned', 'tired', 'missing', 'scared', 'starting', 'invisible', 'good-day')),
+  add constraint koi_quote_check check (quote between 1 and 25),
   -- One of our quotes or one note, never both and never neither.
   add constraint koi_words check ((quote is null) <> (note is null) and char_length(note) between 1 and 200);
 create index if not exists koi_next on public.koi (subject, delivered) where state = 'shown';
@@ -66,9 +68,10 @@ create table if not exists public.today (
 alter table public.today alter column koi_left set default 0;
 alter table public.today add column if not exists reports integer not null default 0;
 
--- The older doors, which took fewer things.
+-- The older doors, which took other things.
 drop function if exists public.leave_koi(text, integer, text, integer);
 drop function if exists public.next_letters(uuid[], integer[], uuid[], integer);
+drop function if exists public.next_letters(uuid[], integer[], uuid[], integer, text);
 
 -- Leave a koi. Says {"id": …}, {"full": true} or {"paused": true}.
 -- A note always waits here to be read, whatever the website says.
@@ -93,13 +96,17 @@ begin
   return json_build_object('id', v_id);
 end $$;
 
--- Letters to bring someone next, the ones found least first, and never one of these (p_not).
--- p_found are the ones they have just opened. p_about is a subject, or null for any. Letters for a good
--- day only ever come along beside another, so the website can keep them from someone whose day is heavy
--- without telling anybody that it is.
-create or replace function public.next_letters(p_not uuid[], p_seen integer[], p_found uuid[], p_want integer, p_about text)
+-- Letters to bring someone after "How's today?", the ones found least first, and never one of these
+-- (p_not). Only letters for anyone at all: one written for a subject is never brought like this, only
+-- read in its own list. p_found are the ones they have just opened. Two quotes are too cheerful for a
+-- heavy day (3 and 12). They only ever come along beside another letter, so the website can keep them
+-- from someone whose day is heavy without telling anybody that it is.
+create function public.next_letters(p_not uuid[], p_seen integer[], p_found uuid[], p_want integer)
 returns json language plpgsql security definer set search_path = '' as $$
 declare
+  -- Our quotes that suit anyone. An older koi may carry another one; it swims, but brings no letter.
+  c_general constant integer[] := '{1,3,4,6,7,8,9,10,12,13,14}';
+  c_cheerful constant integer[] := '{3,12}';
   v_letters json;
 begin
   delete from public.today where day < (now() at time zone 'utc')::date;
@@ -107,14 +114,16 @@ begin
     where id = any (p_found) and held_until is not null;
   with pick as (
     select k.id from public.koi k
-    where k.state = 'shown' and not (k.id = any (p_not)) and not (k.id = any (p_found))
-      and case when p_about is null then k.subject is distinct from 'good-day' else k.subject = p_about end
+    where k.state = 'shown' and k.subject is null and (k.quote is null or k.quote = any (c_general))
+      and not coalesce(k.quote = any (c_cheerful), false)
+      and not (k.id = any (p_not)) and not (k.id = any (p_found))
     order by coalesce(k.held_until > now(), false), k.delivered, coalesce(k.quote = any (p_seen), false), random()
     limit least(p_want, 3)
     for update skip locked
   ), glad as (
     select k.id from public.koi k
-    where p_about is null and k.subject = 'good-day' and k.state = 'shown' and not (k.id = any (p_not)) and not (k.id = any (p_found))
+    where k.state = 'shown' and k.subject is null and k.quote = any (c_cheerful)
+      and not (k.id = any (p_not)) and not (k.id = any (p_found))
     order by coalesce(k.held_until > now(), false), k.delivered, coalesce(k.quote = any (p_seen), false), random()
     limit 1
     for update skip locked
@@ -128,12 +137,36 @@ begin
   return v_letters;
 end $$;
 
--- Some of the koi people have left, to swim in the pond, and how many letters there are for each subject.
+-- The letters for one subject, to read one after another: what people wrote first, then our quotes that
+-- people chose, each quote once. Those this browser has read already (p_read) come last; among the
+-- others the least read come first, and of those the newest.
+create or replace function public.subject_letters(p_about text, p_not uuid[], p_read uuid[], p_want integer)
+returns json language sql security definer set search_path = '' as $$
+  with those as (
+    select k.*, row_number() over (partition by coalesce(k.quote::text, k.id::text) order by k.delivered, k.left_at desc, k.id) as copy
+    from public.koi k
+    where k.state = 'shown' and k.subject = p_about and not (k.id = any (p_not))
+  ), listed as (
+    select t.*, row_number() over (order by t.id = any (p_read), t.quote is not null, t.delivered, t.left_at desc, t.id) as place
+    from those t where t.copy = 1
+    order by place limit least(p_want, 100)
+  )
+  select coalesce(json_agg(json_build_object('id', s.id, 'koi', s.koi, 'color', s.color, 'subject', s.subject, 'quote', s.quote, 'note', s.note) order by s.place), '[]') from listed s;
+$$;
+
+-- These have just been read in a subject's list.
+create or replace function public.letters_read(p_ids uuid[])
+returns void language sql security definer set search_path = '' as $$
+  update public.koi set delivered = delivered + 1 where id = any (p_ids) and state = 'shown' and subject is not null;
+$$;
+
+-- Some of the koi people have left, to swim in the pond, and how many approved letters there are for each
+-- subject. Our own quotes are not counted.
 create or replace function public.swimming_koi(p_want integer)
 returns json language sql security definer set search_path = '' as $$
   select json_build_object(
     'koi', (select coalesce(json_agg(sample), '[]') from (select k.koi, k.color from public.koi k where k.state = 'shown' order by random() limit least(p_want, 60)) sample),
-    'letters', (select coalesce(json_object_agg(c.subject, c.n), '{}') from (select k.subject, count(*) as n from public.koi k where k.state = 'shown' and k.subject is not null group by k.subject) c)
+    'letters', (select coalesce(json_object_agg(c.subject, c.n), '{}') from (select k.subject, count(*) as n from public.koi k where k.state = 'shown' and k.note is not null and k.subject is not null group by k.subject) c)
   );
 $$;
 
@@ -163,19 +196,23 @@ begin
   return json_build_object('done', found);
 end $$;
 
--- Lock every door. Only the website's own server, with the secret key, may use the five
+-- Lock every door. Only the website's own server, with the secret key, may use the seven
 -- functions above, and nobody may touch the tables from outside.
 alter table public.koi enable row level security;
 alter table public.pond enable row level security;
 alter table public.today enable row level security;
 revoke all on public.koi, public.pond, public.today from public, anon, authenticated, service_role;
 revoke all on function public.leave_koi(text, text, text, integer, text, text, integer) from public, anon, authenticated;
-revoke all on function public.next_letters(uuid[], integer[], uuid[], integer, text) from public, anon, authenticated;
+revoke all on function public.next_letters(uuid[], integer[], uuid[], integer) from public, anon, authenticated;
+revoke all on function public.subject_letters(text, uuid[], uuid[], integer) from public, anon, authenticated;
+revoke all on function public.letters_read(uuid[]) from public, anon, authenticated;
 revoke all on function public.swimming_koi(integer) from public, anon, authenticated;
 revoke all on function public.found_counts(uuid[]) from public, anon, authenticated;
 revoke all on function public.report_letter(uuid, text, integer) from public, anon, authenticated;
 grant execute on function public.leave_koi(text, text, text, integer, text, text, integer) to service_role;
-grant execute on function public.next_letters(uuid[], integer[], uuid[], integer, text) to service_role;
+grant execute on function public.next_letters(uuid[], integer[], uuid[], integer) to service_role;
+grant execute on function public.subject_letters(text, uuid[], uuid[], integer) to service_role;
+grant execute on function public.letters_read(uuid[]) to service_role;
 grant execute on function public.swimming_koi(integer) to service_role;
 grant execute on function public.found_counts(uuid[]) to service_role;
 grant execute on function public.report_letter(uuid, text, integer) to service_role;

@@ -6,7 +6,7 @@ import type { Left, Mail, Words } from "./mail";
 import { make } from "./page-parts";
 import { paintPicture } from "./paint";
 import { QUOTES } from "./quotes";
-import { SUBJECTS, subjectOf } from "./subjects";
+import { type Subject, ANYONE, GENERAL, SUBJECTS, subjectOf } from "./subjects";
 
 /** How long the last words stay when nothing moves, in seconds. */
 const SAID_FOR = 6.5;
@@ -58,7 +58,10 @@ export function leavingOn(root: HTMLElement, around: Around) {
   let step: Step | null = null;
   let koi = 0;
   let color = 0;
-  let subject = SUBJECTS[0];
+  /** Who it is for; null is anyone at all. */
+  let subject: Subject | null = null;
+  /** The lines from books they can choose from, and the one on the sheet. */
+  let lineup = QUOTES;
   let quote = 0;
   let timer = 0;
   const about = find(".letter .about");
@@ -91,7 +94,9 @@ export function leavingOn(root: HTMLElement, around: Around) {
   const colors = make("div", "row colors", { role: "group", "aria-label": "Colors", "data-at": "color" }, ...drops);
   const whom = make(
     "div", "whom", { role: "group", "aria-labelledby": "for-whom", "data-at": "subject" },
-    make("p", "for-whom", { id: "for-whom" }, "for someone who…"),
+    make("p", "for-whom", { id: "for-whom" }, "for…"),
+    make("button", "anyone", { click: () => choose(null) }, ANYONE),
+    make("p", "or-whom", {}, "or someone who…"),
     ...SUBJECTS.map((s) => make("button", "", { click: () => choose(s.id) }, s.name)),
   );
   const paper = make("textarea", "write", { "aria-label": "Your letter", placeholder: "write something kind", maxlength: String(LONGEST), rows: "1", autocomplete: "off", "data-1p-ignore": true });
@@ -187,12 +192,13 @@ export function leavingOn(root: HTMLElement, around: Around) {
     water()?.aside();
     focus(whom.querySelector("button") as HTMLElement);
   };
-  const choose = (id: string) => {
-    const chosen = subjectOf(id);
-    if (step !== "subject" || !chosen) return;
-    subject = chosen;
-    // Lines that suit this subject come first.
-    quote = QUOTES.findIndex((q) => q.id === subject.quotes[Math.floor(Math.random() * subject.quotes.length)]);
+  const choose = (id: string | null) => {
+    if (step !== "subject") return;
+    subject = subjectOf(id);
+    // Lines that suit this subject come first. For anyone at all, only the ones that suit anyone.
+    const { quotes } = subject ?? { quotes: GENERAL };
+    lineup = subject ? QUOTES : QUOTES.filter((q) => GENERAL.includes(q.id));
+    quote = lineup.findIndex((q) => q.id === quotes[Math.floor(Math.random() * quotes.length)]);
     sheet.style.setProperty("--fit", "0.8");
     water()?.open(blank());
     write();
@@ -238,8 +244,8 @@ export function leavingOn(root: HTMLElement, around: Around) {
     focus(sendOne);
   };
   /** Only who it is for; the rest is theirs to write. */
-  const blank = (): Words => ({ note: "", subject: subject.id });
-  const line = (): Words => ({ quote: QUOTES[quote], subject: subject.id });
+  const blank = (): Words => ({ note: "", subject: subject?.id ?? null });
+  const line = (): Words => ({ quote: lineup[quote], subject: subject?.id ?? null });
 
   const round = (at: number, by: number, all: unknown[]) => (at + by + all.length) % all.length;
   const turn = (by: 1 | -1 | 0) => {
@@ -248,7 +254,7 @@ export function leavingOn(root: HTMLElement, around: Around) {
       showKoi();
     } else if (step === "color") dye(round(color, by, COLORS));
     else if (step === "quote") {
-      quote = round(quote, by, QUOTES);
+      quote = round(quote, by, lineup);
       if (water()) water()?.turn(line());
       else letters.put(line());
     }
@@ -262,7 +268,7 @@ export function leavingOn(root: HTMLElement, around: Around) {
   const done = () => {
     go(null);
     around.end();
-    focus(find(".another"));
+    focus(find(".leave-one"));
     // The words are only taken away once they can no longer be seen.
     later(1.5, () => step === null && (found.textContent = ""));
   };
@@ -305,7 +311,7 @@ export function leavingOn(root: HTMLElement, around: Around) {
     water()?.cancel();
     go(null);
     around.end();
-    focus(find(".another"));
+    focus(find(".leave-one"));
   };
 
   /** A note is read here first, and again before it is kept. */
@@ -322,7 +328,7 @@ export function leavingOn(root: HTMLElement, around: Around) {
     }
     const trouble = troubleIn(note);
     if (trouble === "details" || trouble === "unkind") return say(trouble);
-    send({ note, subject: subject.id });
+    send({ note, subject: subject?.id ?? null });
   };
   const send = (words: Words) => {
     paper.blur();
@@ -348,7 +354,6 @@ export function leavingOn(root: HTMLElement, around: Around) {
   };
 
   const press = (button: HTMLElement, then: () => void) => button.addEventListener("click", then, { signal });
-  press(find(".leave-one"), start);
   press(before, () => turn(-1));
   press(after, () => turn(1));
   press(never, nevermind);
@@ -387,6 +392,7 @@ export function leavingOn(root: HTMLElement, around: Around) {
   }, { signal });
 
   return {
+    start,
     get on() {
       return step !== null;
     },

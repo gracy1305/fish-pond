@@ -21,7 +21,7 @@ def soft(a, r):
     return np.asarray(Image.fromarray(np.clip(a * 255, 0, 255).astype("uint8")).filter(ImageFilter.GaussianBlur(r))).astype(np.float32) / 255
 
 
-for name in ("paper-lined", "paper-folded", "paper-boat", "food-bowl", "skipping-stone", "lantern"):
+for name in ("paper-lined", "paper-folded", "paper-boat", "food-bowl", "lantern"):
     a = np.asarray(Image.open(ART / "originals" / f"{name}.png").convert("RGB")).astype(np.float32) / 255
     # Purple has more blue and red than green, also in its own shadow; the props never do.
     light = a.max(2)
@@ -42,7 +42,7 @@ for name in ("paper-lined", "paper-folded", "paper-boat", "food-bowl", "skipping
     alpha = np.clip((soft(alpha, 0.8) - 0.22) / 0.72, 0, 1)
     out = a.copy()
     # Whatever purple the edges caught goes back to the prop's own warm or grey tone.
-    spill = np.clip(a[..., 2] - a[..., 1] * (1.0 if name in ("skipping-stone",) else 0.985), 0, 1) * (1 - inner * 0.0)
+    spill = np.clip(a[..., 2] - a[..., 1] * 0.985, 0, 1) * (1 - inner * 0.0)
     out[..., 2] -= spill
     red = np.clip(a[..., 0] - a[..., 1] * 1.02, 0, 1) * np.clip(spill * 14, 0, 1)
     out[..., 0] -= red * 0.8

@@ -8,7 +8,6 @@ import type { Play, Set, Stage, Touch } from "./stage";
 const LOAD: Record<Thing, () => Promise<{ open: (set: Set) => Promise<Play> }>> = {
   boat: () => import("./boat"),
   food: () => import("./food"),
-  stone: () => import("./stone"),
   breathe: () => import("./breathe"),
   rain: () => import("./rain"),
   lanterns: () => import("./lanterns"),
@@ -19,7 +18,6 @@ const LOAD: Record<Thing, () => Promise<{ open: (set: Set) => Promise<Play> }>> 
 const KEYS: Record<Thing, string> = {
   boat: "",
   food: "arrow keys choose a place, space drops some food",
-  stone: "arrow keys choose where to, space throws",
   breathe: "",
   rain: "arrow keys move the cloud, hold space for rain",
   lanterns: "arrow keys choose a place, space lights a lantern",

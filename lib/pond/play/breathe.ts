@@ -1,31 +1,36 @@
+import { BORDER } from "../floating";
 import { make } from "../page-parts";
-import { FLOWER } from "../sheet";
+import { PAPER } from "../sheet";
 import { near, ease, sprite } from "./bits";
+import { inside, lightOn, onWater } from "./glow";
 import { note } from "./sound";
 import type { Play, Set } from "./stage";
 
 const IN = 4;
 const OUT = 6;
 
-/** Breathe with the lotus: open for four, close for six, and never hold. */
+/** Breathe with a lantern: its light grows for four and softens for six, and never holds. */
 export async function open({ stage, page, sound, say, onPage }: Set): Promise<Play> {
-  await stage.load(["lotus-bud", "lotus-half-open", "lotus-open"]);
+  await stage.load(["lantern"]);
   const { half } = stage;
-  const [bud, partly, full] = ["lotus-bud", "lotus-half-open", "lotus-open"].map((name, i) => sprite(stage, name, FLOWER, 0.5, 6.6 + i * 0.03));
+  const pool = lightOn(stage, onWater, 4.35);
+  const paper = sprite(stage, "lantern", PAPER, 0.4, 6.6);
+  const candle = lightOn(stage, inside, 6.7);
   const middle = { x: 0, y: 0.1 * half.y };
   const wide = half.x > half.y;
-  const size = wide ? 3.5 : 3.7;
+  const size = wide ? 2.1 : 2.2;
   let shown = 0;
   let time = 0;
-  stage.clear({ ...middle, halfWidth: 2.9, halfHeight: 3 });
+  stage.dusk = true;
+  stage.clear({ x: 0, y: middle.y - 0.7, halfWidth: 2.1, halfHeight: 3 });
   const words = [make("p", "breath", { "aria-hidden": "true" }, "in"), make("p", "breath", { "aria-hidden": "true" }, "out")];
   page.append(...words);
   const place = () => {
-    const p = onPage({ x: 0, y: middle.y - (wide ? 2.5 : 2.7) });
+    const p = onPage({ x: 0, y: middle.y - (wide ? 2.2 : 2.4) });
     for (const w of words) Object.assign(w.style, { left: `${p.x}px`, top: `${p.y}px` });
   };
   place();
-  say("Breathe in while it opens, and out while it closes. In for four, out for six.");
+  say("Breathe in while the light grows, and out while it softens. In for four, out for six.");
   stage.slow = 1;
   let clock = -1.4;
   let now: "in" | "out" | null = null;
@@ -51,27 +56,31 @@ export async function open({ stage, page, sound, say, onPage }: Set): Promise<Pl
           sound.tone(note(2), 0.05, 3.6, 1.6);
           sound.tone(note(4), 0.032, 3.2, 2);
         } else if (now === "out") {
-          stage.ring(middle.x, middle.y, 0.55, false, 0.55);
           sound.rush(OUT, 380, 0.024, 1.2);
           sound.tone(note(0), 0.055, 5.2, 0.9);
         }
       }
+      // One breath is one curve: it slows into each turn, so there is never a corner in it.
       const t = clock < 0 ? 0 : clock < IN ? clock / IN : 1 - (clock - IN) / OUT;
-      const open = 0.5 - 0.5 * Math.cos(Math.PI * t);
+      const breath = 0.5 - 0.5 * Math.cos(Math.PI * t);
       time += dt;
-      shown = near(shown, 1, dt, 0.6);
-      const { x, y } = middle;
-      const turn = 0.12 + 0.35 * open + 0.03 * Math.sin(time * 0.4);
-      const [tx, ty] = stage.still ? [0, 0] : [0.05 * Math.sin(time * 0.7), 0.05 * Math.sin(time * 0.55 + 1)];
-      // Each stage grows out of the one before it, and the change between two is short.
-      const first = ease((open - 0.07) / 0.13);
-      const then = ease((open - 0.46) / 0.2);
-      bud.set(x, y, size * (0.92 + 0.5 * open), turn, shown * (1 - ease((open - 0.12) / 0.12)), tx, ty);
-      partly.set(x, y, size * (0.6 + 0.62 * open), turn, shown * first * (1 - ease((open - 0.62) / 0.14)), tx, ty);
-      full.set(x, y, size * (0.68 + 0.52 * open), turn, shown * then, tx, ty);
+      shown = near(shown, 1, dt, 0.9);
+      const { x } = middle;
+      const y = middle.y + (stage.still ? 0 : 0.02 * Math.sin(time * 0.7));
+      const [tx, ty] = stage.still ? [0, 0] : [0.04 * Math.sin(time * 0.6), 0.03 * Math.sin(time * 0.47 + 1)];
+      const grown = stage.still ? 1 : 1 + 0.06 * breath;
+      paper.set(x, y, size * BORDER * grown, 0.12, ease(shown), tx, ty);
+      const light = shown * (0.34 + 0.96 * breath);
+      candle.at.set(x, y, size * (1.9 + 0.35 * breath), light);
+      // The light on the water reaches further as it grows.
+      pool.at.set(x, y - 0.15, size * (4 + 2.6 * breath), light * 1.15);
     },
     dispose() {
-      [bud, partly, full].forEach((s) => s.dispose());
+      paper.dispose();
+      for (const { mesh } of [pool, candle]) {
+        mesh.removeFromParent();
+        mesh.material.dispose();
+      }
     },
   };
 }

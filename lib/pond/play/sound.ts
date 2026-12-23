@@ -122,7 +122,7 @@ export class Sound {
     gain.connect(room);
   }
 
-  /** Something small meets the water. Size 0 is a crumb, 1 a stone. */
+  /** Something small meets the water. Size 0 is a crumb, 1 is as large as they come. */
   plop(size: number, loud = 0.12) {
     const { ear, out, room } = this;
     if (!this.ready || !ear || !out || !room) return;

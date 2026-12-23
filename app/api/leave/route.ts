@@ -1,6 +1,6 @@
 import { lengthOfNote, LONGEST, plainText, troubleIn } from "@/lib/pond/care";
 import { ask, note as log } from "@/lib/server/database";
-import { answer, isColor, isKoi, isQuote, isSubject, read, refuse } from "@/lib/server/message";
+import { answer, isColor, isKoi, isQuote, isSubject, read, refuse, suits } from "@/lib/server/message";
 import { codeFor, EACH, leftToday, noteFor, TOGETHER } from "@/lib/server/visitor";
 
 /** Leave a koi: one of ours, in one of our colors, with one of our quotes or a note that will be read first. */
@@ -15,7 +15,7 @@ export async function POST(request: Request) {
     if (!words || lengthOfNote(words) > LONGEST) return refuse();
     // The page looked too, but only what is checked here can be trusted.
     if (troubleIn(words)) return answer({ no: true });
-  } else if (note !== null || !isQuote(quote)) return refuse();
+  } else if (note !== null || !isQuote(quote) || !suits(quote, subject)) return refuse();
   const count = leftToday(request);
   if (count >= EACH) return answer({ full: true }, 429);
   try {

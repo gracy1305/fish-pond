@@ -1,110 +1,111 @@
-import type { PlaneGeometry, Scene, Texture, IUniform } from "three";
 import type { Post } from "./post";
-import { Lotus } from "./post";
 import { clamp } from "./random";
 import type { School } from "./school";
-import { Sprite } from "./sheet";
 import type { Swimmer } from "./swim";
 import { bring, easiest, type Goal, type Point, type Way } from "./way";
 
 /** Where the page puts the small "yours", as shares of the pond, and whether it can be seen. */
-export type Yours = { x: number; y: number; there: boolean; said: boolean };
+export type Yours = { x: number; y: number; there: boolean };
 
-/** How long "yours" is there, and how long it is not, in seconds. */
-const SAID = 5;
-const QUIET = 13;
+/** How long "yours" stays once the koi is in the middle, in seconds. */
+const STAYS = 4;
+/** For this much longer a tap on it still opens its letter. */
+const KNOWN = 12;
 
 /**
- * This visitor's own koi. It swims with its bud, says "yours" now and then, and comes to the middle
- * when it is looked for.
+ * This visitor's own koi. It swims like all the others, and nothing marks it. Only when it is looked
+ * for does it come to the middle, say "yours" for a moment, and swim off again.
  */
 export class Own {
   private koi: Swimmer | null = null;
-  private lotus: Lotus;
-  private clock = 0;
   private way: Way | null = null;
-  /** Stays in the middle this much longer. */
   private stays = 0;
+  private known = 0;
+  private wanted = false;
   /** Nobody is reading, choosing or playing. */
   free = true;
-  readonly yours: Yours = { x: 0, y: 0, there: false, said: false };
+  readonly yours: Yours = { x: 0, y: 0, there: false };
 
-  constructor(private school: School, private post: Post, scene: Scene, art: (name: string) => Texture, shared: Record<string, IUniform>, square: PlaneGeometry) {
-    this.lotus = new Lotus((name, tone, lift) => new Sprite(scene, square, art(name), shared, tone, lift));
-    this.lotus.order = 6.4;
-  }
+  constructor(private school: School, private post: Post) {}
 
-  /** This one is theirs from now on. It says so soon. */
+  /** This one is theirs from now on. */
   has(koi: Swimmer | null) {
-    this.koi?.follow(null);
+    this.let();
     this.koi = koi;
-    this.way = null;
-    this.clock = QUIET - 4;
-    this.lotus.leave();
   }
 
   get swimmer() {
     return this.koi;
   }
 
+  /** It has just been found, so a tap on it opens its letter. */
+  get found() {
+    return this.known > 0 && this.free && !this.post.active;
+  }
+
   /** Bring it to the middle, to be looked at. */
   find(half: Point) {
     const { koi } = this;
-    if (!koi || koi.sunk > 0.6) return;
+    // Still on its way out from under its pad: then it comes as soon as it is there.
+    this.wanted = !!koi && koi.sunk > 0.6;
+    if (!koi || this.wanted) return;
     const goals: Goal<null>[] = Array.from({ length: 12 }, (_, i) => {
       const heading = (i / 12) * Math.PI * 2;
-      return { at: { x: Math.cos(heading) * 0.22 * koi.length, y: 0.1 * half.y + Math.sin(heading) * 0.22 * koi.length }, heading, cost: 0.8 * Math.abs(Math.sin(heading)), as: null };
+      return { at: { x: Math.cos(heading) * 0.22 * koi.length, y: 0.06 * half.y + Math.sin(heading) * 0.22 * koi.length }, heading, cost: 1.6 * Math.abs(Math.sin(heading)), as: null };
     });
     this.way = easiest(koi, koi.heading, goals, koi.length, half).way;
-    this.stays = 7;
+    this.stays = STAYS;
+    this.known = KNOWN;
   }
 
   /** Back to swimming as it likes. */
   let() {
-    if (this.way) this.koi?.follow(null);
+    if (this.way) {
+      this.koi?.follow(null);
+      this.school.clearing = null;
+    }
+    this.wanted = false;
     this.way = null;
+    this.yours.there = false;
   }
 
-  /** Its letter, out of its bud. */
-  open(words: Parameters<Post["openMine"]>[2], from: string) {
-    const { koi, lotus } = this;
-    if (!koi || lotus.shown < 0.5) return false;
+  /** Its letter. */
+  open(words: Parameters<Post["openMine"]>[1], from: string) {
+    if (!this.koi) return false;
     this.let();
-    if (!this.post.openMine(koi, lotus, words, from)) return false;
-    // The post has its flower now; a new bud comes once the letter is away.
-    lotus.shown = lotus.shownTo = 0;
-    lotus.koi = null;
-    return true;
+    this.known = 0;
+    return this.post.openMine(this.koi, words, from);
   }
 
   update(dt: number, half: Point) {
-    const { koi, lotus, yours } = this;
-    const here = !!koi && koi.sunk < 0.3 && koi.dive < 0.4 && this.free && !this.post.active;
-    if (koi && here && !lotus.koi && lotus.shown === 0) lotus.join(koi, koi.heading > 0 ? 1 : -1, 0, clamp(koi.length * 0.33, 0.8, 1.1));
-    if (!here && lotus.koi) lotus.leave();
-    lotus.update(dt, half, this.school.keep);
+    const { koi, yours } = this;
     if (koi && this.way) {
-      if (!this.free || this.post.active) this.let();
-      else {
+      if (!this.free || this.post.active) {
+        this.let();
+        this.known = 0;
+      } else {
         const left = bring(koi, this.way, 2.2, 1.3);
-        if (left < 0.5) this.stays -= dt;
+        yours.there = left < 0.5;
+        // The others leave it the middle, so there is no doubt which one it is.
+        this.school.clearing = { x: 0, y: 0, halfWidth: koi.length * 0.75, halfHeight: koi.length * 0.75 };
+        if (yours.there) this.stays -= dt;
+        this.post.wait();
         if (this.stays < 0) this.let();
       }
+    } else if (this.wanted) {
+      this.post.wait();
+      if (!this.free || this.post.active) this.wanted = false;
+      else if (koi && koi.sunk <= 0.6) this.find(half);
+    } else if (this.known > 0) {
+      this.known -= dt;
+      // The question comes back once its koi has had a moment to swim off.
+      if (this.known > KNOWN - 3) this.post.wait();
     }
-    this.clock += dt;
-    if (this.clock > SAID + QUIET) this.clock = 0;
-    const looked = this.way !== null;
-    yours.there = here && lotus.shown > 0.5;
-    // The word goes on the far side of the bud, so it never lies on the koi.
-    const [dx, dy] = koi ? [lotus.x - koi.x, lotus.y - koi.y] : [0, -1];
-    const far = Math.hypot(dx, dy) || 1;
-    const word = { x: lotus.x + (dx / far) * (lotus.size * 0.5 + 0.42), y: lotus.y + (dy / far) * (lotus.size * 0.5 + 0.24) };
-    yours.said = yours.there && (looked || this.clock > QUIET) && !this.school.keep.near(word.x, word.y, 0.1) && Math.abs(word.x) < half.x - 0.6 && Math.abs(word.y) < half.y - 0.4;
-    yours.x = clamp((word.x / half.x + 1) / 2, 0.06, 0.94);
-    yours.y = clamp((1 - word.y / half.y) / 2, 0.04, 0.96);
-  }
-
-  dispose() {
-    this.lotus.sprites.forEach((s) => s.dispose());
+    if (!koi || !yours.there) return;
+    // Below it, whichever way it lies, so the word is never on the koi.
+    const middle = { x: koi.x - Math.cos(koi.heading) * koi.length * 0.22, y: koi.y - Math.sin(koi.heading) * koi.length * 0.22 };
+    const reach = Math.abs(Math.sin(koi.heading)) * koi.length * 0.5 + Math.abs(Math.cos(koi.heading)) * koi.length * 0.2 + 0.36;
+    yours.x = clamp((middle.x / half.x + 1) / 2, 0.06, 0.94);
+    yours.y = clamp((1 - (middle.y - reach) / half.y) / 2, 0.04, 0.96);
   }
 }

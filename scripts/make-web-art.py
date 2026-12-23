@@ -106,9 +106,9 @@ def cream(sheet: Image.Image, part: int = 70) -> Image.Image:
 def floating(name: str, size: int) -> None:
     """Centre the piece in a square with a clear border, so it can turn and cast a soft shadow."""
     piece = Image.open(ROOT / "art/cutouts" / f"{name}.png").convert("RGBA")
-    if name in ("paper-folded", "paper-boat"):
+    if name == "paper-boat":
         # The boat lies in its own shade, so only its lightest folds are compared.
-        piece = cream(piece, 93 if name == "paper-boat" else 70)
+        piece = cream(piece, 93)
     piece = piece.crop(piece.getchannel("A").point(lambda v: 255 if v > 20 else 0).getbbox())
     if name in TONE:
         a = np.asarray(piece).astype(np.float32) / 255
@@ -165,7 +165,7 @@ for piece, pixels in {
     "lily-pad-broad": 640, "lily-pad-curled": 680, "lily-pad-fresh": 560, "lily-pad-young": 380, "lily-pad-trio": 480,
     "lotus-golden": 520, "lotus-bud": 320,
     "lotus-open": 400, "lotus-half-open": 380,
-    "paper-folded": 320, "paper-boat": 460, "food-bowl": 340, "skipping-stone": 320, "lantern": 380,
+    "paper-boat": 460, "food-bowl": 340, "lantern": 380,
     "petal-1": 128, "petal-2": 128, "petal-3": 128, "petal-4": 128,
 }.items():
     floating(piece, pixels)
