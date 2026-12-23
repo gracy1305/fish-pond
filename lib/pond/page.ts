@@ -276,7 +276,7 @@ export async function openPage(root: HTMLElement, options: PageOptions = {}) {
     }
     if (said) yours.dataset.said = "";
     else delete yours.dataset.said;
-    yours.style.transform = `translate(${(x * canvas.clientWidth).toFixed(1)}px, ${(y * canvas.clientHeight).toFixed(1)}px) translate(-50%, -80%)`;
+    yours.style.transform = `translate(${(x * canvas.clientWidth).toFixed(1)}px, ${(y * canvas.clientHeight).toFixed(1)}px) translate(-50%, -50%)`;
   };
   const openMine = () => {
     const own = mail.own;

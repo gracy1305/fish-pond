@@ -868,11 +868,11 @@ body {
 
 .yours span {
   position: absolute;
-  bottom: 14px;
+  top: 50%;
   left: 50%;
   white-space: nowrap;
   text-shadow: 0 0 2px rgb(2 32 40 / 85%), 0 1px 6px rgb(2 32 40 / 85%), 0 0 14px rgb(2 32 40 / 70%);
-  transform: translateX(-50%);
+  transform: translate(-50%, -50%);
   opacity: 0;
   transition: opacity 1.6s ease;
 }

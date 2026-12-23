@@ -95,9 +95,13 @@ export class Own {
     if (this.clock > SAID + QUIET) this.clock = 0;
     const looked = this.way !== null;
     yours.there = here && lotus.shown > 0.5;
-    yours.said = yours.there && (looked || this.clock > QUIET) && !this.school.keep.near(lotus.x, lotus.y - 0.75, 0.1);
-    yours.x = clamp((lotus.x / half.x + 1) / 2, 0.06, 0.94);
-    yours.y = clamp((1 - (lotus.y - lotus.size * 0.62) / half.y) / 2, 0.04, 0.96);
+    // The word goes on the far side of the bud, so it never lies on the koi.
+    const [dx, dy] = koi ? [lotus.x - koi.x, lotus.y - koi.y] : [0, -1];
+    const far = Math.hypot(dx, dy) || 1;
+    const word = { x: lotus.x + (dx / far) * (lotus.size * 0.5 + 0.42), y: lotus.y + (dy / far) * (lotus.size * 0.5 + 0.24) };
+    yours.said = yours.there && (looked || this.clock > QUIET) && !this.school.keep.near(word.x, word.y, 0.1) && Math.abs(word.x) < half.x - 0.6 && Math.abs(word.y) < half.y - 0.4;
+    yours.x = clamp((word.x / half.x + 1) / 2, 0.06, 0.94);
+    yours.y = clamp((1 - word.y / half.y) / 2, 0.04, 0.96);
   }
 
   dispose() {
