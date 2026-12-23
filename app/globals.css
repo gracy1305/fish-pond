@@ -984,7 +984,7 @@ body {
 
 /* The koi swims across to its place first. */
 .pond[data-leave="subject"] .whom {
-  transition-delay: 1s;
+  transition-delay: 2.2s;
 }
 
 @media (max-aspect-ratio: 1) {
