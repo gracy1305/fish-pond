@@ -1,4 +1,4 @@
-# someone will find it
+# gracy's koi pond
 
 A kind little community space. On a good day you leave a fish. On a bad day a fish finds you.
 

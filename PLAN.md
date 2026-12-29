@@ -1,4 +1,4 @@
-# someone will find it: plan
+# gracy's koi pond: plan
 
 A calm, full-screen koi pond on the web, and a kind little community space.
 On a good day you leave a fish. On a bad day a fish finds you.
@@ -7,7 +7,7 @@ On a good day you leave a fish. On a bad day a fish finds you.
 
 **The master prompt of 23 December replaces parts of this plan.** Where the two differ, this list is right:
 
-- **Name:** the site is called "someone will find it".
+- **Name:** the site is called "gracy's koi pond".
 - **Leaving a koi:** choose a koi (arrows, or a row of ten small ones), one of six muted colors or natural, who it is for ("anyone at all", or one of eight subjects), and write a letter of up to 200 characters or use one of our quotes.
 - **Written letters** wait until they are approved. Links, emails, phone numbers, handles and slurs are turned away kindly. If the writer may be hurting, the page shows findahelpline.com and does not send it.
 - **The welcome:** empty water, then "hi, i'm gracy". The koi and pads come in, the Kohaku passes the words and they dissolve into its wake, and "How's today?" surfaces. About 7 seconds, 2 for someone who has been before; a tap skips it; simple fades with reduced motion.
