@@ -45,7 +45,7 @@ body {
   -webkit-user-select: none;
   -webkit-touch-callout: none;
   opacity: 0;
-  transition: opacity 0.7s ease;
+  transition: opacity 0.35s ease;
 }
 
 .pond canvas[data-ready] {
@@ -76,6 +76,39 @@ body {
   white-space: nowrap;
   transform: translate(-50%, -50%);
   outline: none;
+}
+
+/* The welcome, in the middle of the empty water. */
+.welcome {
+  position: absolute;
+  top: 45%;
+  left: 50%;
+  display: grid;
+  justify-items: center;
+  gap: 0.12em;
+  white-space: nowrap;
+  transform: translate(-50%, -50%);
+}
+
+.welcome p {
+  margin: 0;
+  font-size: 1.22em;
+  line-height: 1.2;
+  opacity: 0;
+  transition: opacity 1.4s ease;
+}
+
+.welcome [data-line="more"] {
+  font-size: clamp(17px, min(4.75vw, 2.1vw + 11px), 30px);
+  letter-spacing: 0;
+}
+
+.pond[data-welcome] .welcome p {
+  opacity: 1;
+}
+
+.pond[data-welcome] .welcome [data-line="more"] {
+  transition-delay: 0.6s;
 }
 
 /* The colours of the Kohaku, from its tail to its nose. */
@@ -134,7 +167,7 @@ body {
 }
 
 /* Gold always means: this can be tapped. The same letters as "today?", from warm gold to pale. */
-.words :is(.golden, .links a, .links button, .thing, .find-mine),
+.words :is(.golden, .another, .open-one, .thing),
 .reader .golden {
   background: linear-gradient(90deg, #f2b84b, #ffe9b0) text;
   color: transparent;
@@ -144,39 +177,15 @@ body {
   filter: drop-shadow(0 0 1px rgb(2 32 40 / 85%)) drop-shadow(0 0 5px rgb(2 32 40 / 80%));
 }
 
-.words :is(.golden, .links a, .links button, .thing, .find-mine):is(:hover, :focus-visible),
+.words :is(.golden, .another, .open-one, .thing):is(:hover, :focus-visible),
 .reader .golden:is(:hover, :focus-visible) {
   background-image: linear-gradient(90deg, #ffd98c, #fff6de);
 }
 
 /* Where the water moves, the pond draws these itself, with their dust. */
-.pond[data-gold] .words :is(.golden, .thing, .find-mine) {
+.pond[data-gold] .words :is(.golden, .thing, .another) {
   background: none;
   filter: none;
-}
-
-/* Under the question; and at the bottom while there may be a letter in the middle. */
-.main-links {
-  position: absolute;
-  top: calc(var(--asked) + 0.78em + 48px + 5vh);
-  left: 50%;
-  display: flex;
-  justify-content: center;
-  gap: clamp(4px, 1.6vw, 26px);
-  width: max-content;
-  max-width: 100vw;
-  transform: translateX(-50%);
-}
-
-.pond[data-low] .main-links {
-  top: auto;
-  bottom: max(16px, env(safe-area-inset-bottom));
-}
-
-.words .golden {
-  min-height: 48px;
-  font-size: clamp(29px, 2.6vw, 40px);
-  white-space: nowrap;
 }
 
 /* On narrow screens the lily pads reach the bottom, so the last rows sit above them. */
@@ -189,9 +198,6 @@ body {
     bottom: calc(12.5vh + 48px);
   }
 
-  .pond[data-low] .main-links {
-    bottom: 12.5vh;
-  }
 }
 
 .words button[hidden] {
@@ -332,43 +338,73 @@ body {
   outline-offset: -4px;
 }
 
+/* After an answer, near the bottom: another one in gold, and the ways on under it, small and in ivory. */
 .links {
   position: absolute;
-  bottom: calc(max(16px, env(safe-area-inset-bottom)) + 50px);
+  bottom: max(10px, env(safe-area-inset-bottom));
   left: 50%;
-  display: flex;
-  justify-content: center;
-  gap: clamp(4px, 2vw, 32px);
-  flex-wrap: wrap;
+  display: grid;
+  justify-items: center;
   width: max-content;
   max-width: 100vw;
   transform: translateX(-50%);
 }
 
+.links > :is(.another, .open-one) {
+  grid-area: 1 / 1;
+}
+
+.extras {
+  grid-row: 2;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0 clamp(4px, 2vw, 30px);
+}
+
 .words :is(.links a, .links button, .put-away) {
-  display: none;
   align-items: center;
-  min-height: 44px;
+  min-height: 46px;
   padding: 0 12px;
-  font-size: clamp(27px, 2.4vw, 37px);
+  font-size: clamp(27px, 2.3vw, 35px);
   white-space: nowrap;
 }
 
-.pond[data-mood][data-links] .another,
-.pond[data-mood="heavy"] .help,
-.pond[data-mood="okay"]:not([data-words="water"], [data-letter="open"], [data-links], [data-leave]) .open-one,
+.words .extras :is(a, button) {
+  display: inline-flex;
+  color: #f6eedf;
+  font-size: clamp(22px, 1.7vw, 27px);
+  font-style: normal;
+  letter-spacing: 0;
+  text-decoration: none;
+  text-shadow: 0 0 2px rgb(2 32 40 / 95%), 0 1px 5px rgb(2 32 40 / 95%), 0 0 12px rgb(2 32 40 / 85%), 0 0 22px rgb(2 32 40 / 60%);
+}
+
+.words .extras :is(a, button):hover {
+  text-decoration: underline 1px;
+  text-underline-offset: 0.24em;
+}
+
+.words .put-away,
+.words .open-one,
+.pond:not([data-mood="heavy"]) .words .help,
+.pond:not([data-mood="okay"], [data-mood="good"]) .words .leave-more {
+  display: none;
+}
+
+.pond[data-mood="okay"]:not([data-words="water"], [data-letter="open"], [data-more], [data-leave]) .words .open-one,
 .pond[data-letter="open"] .put-away {
   display: inline-flex;
 }
 
 @media (max-aspect-ratio: 1) {
   .links {
-    bottom: calc(12.5vh + 46px);
+    bottom: 9vh;
   }
 
-  .words :is(.links a, .links button, .golden) {
+  .words .extras :is(a, button) {
     padding: 0 9px;
-    font-size: clamp(20px, 6.7vw, 38px);
+    font-size: clamp(19px, 5.3vw, 26px);
   }
 }
 
@@ -943,14 +979,6 @@ body {
   text-decoration: none;
 }
 
-.words .find-mine {
-  position: absolute;
-  top: max(12px, env(safe-area-inset-top));
-  left: max(12px, env(safe-area-inset-left));
-  min-height: 44px;
-  font-size: clamp(27px, 2.2vw, 35px);
-}
-
 /* What each moment offers. */
 .words h1,
 .words .links a,
@@ -978,7 +1006,9 @@ body {
 }
 
 .pond[data-phase="gone"] :is(.buds button, .put-away),
-.pond[data-phase="gone"][data-links] .links :is(a, button),
+.pond[data-phase="gone"][data-links]:not([data-leave], [data-things]) .extras :is(a, button),
+.pond[data-phase="gone"][data-links][data-more]:not([data-leave], [data-things]) .another,
+.pond[data-things="out"] .back,
 .pond[data-phase="gone"][data-mood="okay"] .open-one {
   visibility: visible;
   opacity: 1;
@@ -1058,29 +1088,12 @@ body {
   transition: opacity 0.3s ease;
 }
 
-.pond:not([data-leave], [data-letter="open"])[data-mine] .find-mine {
+.pond[data-calm]:not([data-leave], [data-letter="open"], [data-phase="gone"], [data-phase="arriving"]) .main-links button,
+.pond[data-things="out"] .thing {
   visibility: visible;
   opacity: 1;
   pointer-events: auto;
-  transition: opacity 1.4s ease;
-}
-
-.pond:not([data-leave]) .main-links:not([data-away]) button {
-  visibility: visible;
-  opacity: 1;
-  pointer-events: auto;
-  transition: opacity 0.9s ease;
-}
-
-.main-links[data-away] button {
-  transition: opacity 0.5s ease, visibility 0s 0.5s;
-}
-
-.pond[data-calm]:not([data-leave], [data-letter="open"]) .thing[data-out]:not([data-away]) {
-  visibility: visible;
-  opacity: 1;
-  pointer-events: auto;
-  transition: opacity 1.8s ease;
+  transition: opacity 1.2s ease;
 }
 
 /* Ready to be read out as soon as it is written. */
@@ -1112,10 +1125,6 @@ body {
   touch-action: none;
 }
 
-.pond[data-leave] .links {
-  display: none;
-}
-
 /* Already there for the keyboard and screen readers, before it can be seen. */
 .pond[data-phase="arriving"] :is(h1, .choices button) {
   visibility: visible;
@@ -1130,7 +1139,7 @@ body {
   color: transparent;
 }
 
-.pond[data-words="water"] :is(h1, .choices button, .again) {
+.pond[data-words="water"] :is(h1, .choices button, .again, .welcome p) {
   color: transparent;
   opacity: 1;
   transition: none;
@@ -1174,7 +1183,7 @@ body {
   transition: opacity 0.7s ease, visibility 0s 0.7s;
 }
 
-.pond[data-paper] .unfolded {
+.pond[data-paper] .unfolded[data-open] {
   visibility: visible;
   opacity: 1;
   transition: opacity 0.7s ease;
@@ -1202,7 +1211,7 @@ body {
   }
 }
 
-.pond[data-paper] .lined {
+.pond[data-paper] .unfolded[data-open] .lined {
   transform: none;
 }
 
@@ -1226,34 +1235,9 @@ body {
   border-radius: 6px;
 }
 
-.tabs {
-  display: flex;
-  justify-content: center;
-  gap: calc(var(--tall) * 0.045);
-  height: calc(var(--rule) * 1.94);
-  align-items: flex-end;
-}
-
-.lined .tab {
-  min-height: 44px;
-  padding: 0 6px;
-  font-size: max(calc(var(--tall) * 0.0285), 17px);
-  opacity: 0.66;
-  text-decoration: underline 1px transparent;
-  text-underline-offset: 0.28em;
-  transition: opacity 0.3s ease, text-decoration-color 0.3s ease;
-}
-
-.lined .tab:is([aria-selected="true"], :hover) {
-  opacity: 1;
-}
-
-.lined .tab[aria-selected="true"] {
-  text-decoration-color: currentcolor;
-}
-
 .page h2 {
-  margin: 0;
+  margin: calc(var(--rule) * 1.94) 0 0;
+  outline: none;
   font-size: calc(var(--tall) * 0.043);
   font-weight: 400;
   line-height: calc(var(--rule) * 2);
@@ -1293,13 +1277,8 @@ body {
   top: 0.98em;
 }
 
-.page li button:not(:disabled):is(:hover, :focus-visible) > span:first-of-type {
+.page li button:is(:hover, :focus-visible) > span:first-of-type {
   transform: translateX(0.25em);
-}
-
-.page li button:disabled {
-  opacity: 0.55;
-  cursor: default;
 }
 
 .many {
@@ -1307,29 +1286,6 @@ body {
   font-size: max(0.66em, 14px);
   font-style: normal;
   opacity: 0.78;
-}
-
-.page li img.breathe {
-  filter: drop-shadow(0 0 7px rgb(255 178 82 / 85%));
-}
-
-.page li img {
-  align-self: center;
-  width: calc(var(--tall) * 0.074);
-  height: calc(var(--tall) * 0.074);
-  margin-right: calc(var(--tall) * 0.022);
-  object-fit: contain;
-}
-
-#page-things {
-  padding-top: calc(var(--rule) * 1);
-}
-
-.page .sorry {
-  margin: 0;
-  font-size: max(calc(var(--tall) * 0.024), 15px);
-  line-height: var(--rule);
-  text-align: center;
 }
 
 .lined .fold {
@@ -1346,6 +1302,249 @@ body {
   .lined,
   .page li button > span:first-of-type {
     transform: none !important;
+    transition: none;
+  }
+}
+
+/* About gracy: a small sheet of the same paper as the letters. */
+.small-sheet {
+  --wide: min(88vw, 660px, 134svh);
+  position: relative;
+  display: grid;
+  width: var(--wide);
+  aspect-ratio: 1500 / 1033;
+  padding: calc(var(--wide) * 0.085) calc(var(--wide) * 0.11) calc(var(--wide) * 0.115);
+  background: var(--paper-wide) center / 100% 100% no-repeat;
+  color: #0f3436;
+  font: 400 clamp(17px, calc(var(--wide) * 0.034), 23px) / 1.25 "Instrument Serif", Georgia, serif;
+  text-align: center;
+  filter: drop-shadow(0 16px 24px rgb(2 32 40 / 42%));
+  transform: translateY(4vh) scale(0.96);
+  transition: transform 0.8s cubic-bezier(0.25, 0.8, 0.3, 1);
+}
+
+.unfolded[data-open] .small-sheet {
+  transform: none;
+}
+
+:root[data-mode="night"] .small-sheet {
+  filter: brightness(0.88) saturate(0.85) drop-shadow(0 16px 24px rgb(2 20 28 / 60%));
+}
+
+.view {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+  min-height: 0;
+}
+
+.view[hidden],
+.small-sheet [hidden] {
+  display: none;
+}
+
+.small-sheet :is(p, h2, dl, dd) {
+  margin: 0;
+  outline: none;
+  font-weight: 400;
+}
+
+.small-sheet .why,
+.small-sheet .said {
+  max-width: 21em;
+  font-size: 1.5em;
+  line-height: 1.18;
+  text-wrap: balance;
+}
+
+.small-sheet :is(button, a) {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  margin: 0;
+  padding: 0 12px;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-decoration: underline 1px transparent;
+  text-underline-offset: 0.24em;
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  transition: text-decoration-color 0.3s ease;
+}
+
+.small-sheet :is(button, a):hover {
+  text-decoration-color: currentcolor;
+}
+
+.small-sheet :is(button, a, dl):focus-visible {
+  outline: 2px solid #0f3436;
+  outline-offset: -2px;
+  border-radius: 8px;
+}
+
+.small-sheet :is(.ask-me, .send-question) {
+  font-size: 1.35em;
+  font-style: italic;
+  text-decoration-color: rgb(15 52 54 / 45%);
+}
+
+.small-sheet .ask-me {
+  margin-top: 0.55em;
+}
+
+.small-sheet .fold {
+  position: absolute;
+  bottom: calc(var(--wide) * 0.035);
+  left: 50%;
+  white-space: nowrap;
+  transform: translateX(-50%);
+}
+
+.ask-words {
+  flex: 1 1 auto;
+  width: 100%;
+  min-height: 0;
+  padding: 4px 8px;
+  border: 0;
+  background: none;
+  color: inherit;
+  caret-color: currentcolor;
+  font: inherit;
+  font-size: 1.12em;
+  text-align: center;
+  resize: none;
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.ask-words:focus {
+  outline: none;
+  box-shadow: 0 1px rgb(15 52 54 / 45%);
+}
+
+.ask-words::placeholder {
+  color: rgb(15 52 54 / 62%);
+  font-style: italic;
+  opacity: 1;
+}
+
+.small-sheet .private {
+  font-size: max(0.86em, 16px);
+  text-wrap: balance;
+}
+
+.send-row {
+  position: relative;
+}
+
+.send-question[aria-disabled="true"] {
+  opacity: 0.55;
+}
+
+.count-left {
+  position: absolute;
+  top: 50%;
+  left: 100%;
+  font-size: 16px;
+  white-space: nowrap;
+  transform: translateY(-50%);
+}
+
+.small-sheet .care {
+  position: static;
+  gap: 0.3em;
+  width: auto;
+  transform: none;
+}
+
+.small-sheet .care p {
+  max-width: 20em;
+  font-size: 1.3em;
+  line-height: 1.2;
+  text-wrap: balance;
+}
+
+.small-sheet .care a {
+  font-size: 1.35em;
+  font-style: italic;
+  text-decoration: underline 1px;
+}
+
+.small-sheet h2 {
+  font-size: 1.35em;
+  line-height: 1.2;
+}
+
+.answers {
+  flex: 1 1 auto;
+  overflow-y: auto;
+  width: 100%;
+  min-height: 0;
+  padding: 0.4em 8px;
+  overscroll-behavior: contain;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.answers div + div {
+  margin-top: 1.1em;
+}
+
+.answers dt {
+  font-style: italic;
+}
+
+.answers dd {
+  font-size: 1.12em;
+}
+
+@media (max-aspect-ratio: 1) {
+  .small-sheet {
+    --wide: min(86vw, 400px, 56svh);
+    aspect-ratio: 860 / 1237;
+    padding: calc(var(--wide) * 0.13) calc(var(--wide) * 0.115) calc(var(--wide) * 0.2);
+    background-image: var(--paper-tall);
+    font-size: clamp(17px, calc(var(--wide) * 0.054), 21px);
+  }
+
+  .small-sheet .fold {
+    bottom: calc(var(--wide) * 0.075);
+  }
+
+  .count-left {
+    left: calc(100% - 4px);
+  }
+}
+
+/* A phone's keyboard leaves only the upper half: the sheet lies across it, and keeps only what is needed. */
+.pond[data-keys] .unfolded {
+  top: var(--see-top);
+  bottom: auto;
+  height: var(--see);
+}
+
+.pond[data-keys] .small-sheet {
+  --wide: min(94vw, (var(--see) - 12px) * 1.45);
+  aspect-ratio: 1500 / 1033;
+  padding: calc(var(--wide) * 0.07) calc(var(--wide) * 0.09) calc(var(--wide) * 0.05);
+  background-image: var(--paper-wide);
+  font-size: 17px;
+}
+
+.pond[data-keys] .small-sheet .fold {
+  display: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .small-sheet {
+    transform: none;
     transition: none;
   }
 }
@@ -1525,38 +1724,38 @@ body {
   }
 }
 
-/* The little things to do: golden words on the water. The pond moves them, this far each way. */
-.things {
+/* Golden words on the water. The pond moves them, this far each way. */
+.floating {
   --drift-x: 20;
   --drift-y: 11;
 }
 
 @media (max-width: 599px), (max-height: 599px) {
-  .things {
+  .floating {
     --drift-x: 5;
     --drift-y: 3;
   }
 }
 
-.words .thing {
+.words :is(.thing, .golden) {
   position: absolute;
   min-height: 48px;
   padding: 0 10px;
-  font-size: clamp(29px, 2.5vw, 39px);
+  font-size: clamp(27px, 2.1vw, 33px);
   white-space: nowrap;
   transform: translate(-50%, -50%);
 }
 
-/* All six fit on a phone. golden.ts makes them smaller still where it has to, never below 17px. */
+/* On a phone golden.ts makes them smaller still where it has to, never below 17px. */
 @media (max-width: 599px), (max-height: 599px) {
-  .words .thing {
+  .words :is(.thing, .golden) {
     min-height: 44px;
     padding: 0 7px;
     font-size: var(--thing, 22px);
   }
 }
 
-.words :is(.golden, .links a, .links button, .thing, .find-mine):focus-visible {
+.words :is(.golden, .another, .open-one, .thing):focus-visible {
   text-decoration: none;
   outline: 2px solid #f6eedf;
   outline-offset: 0;

@@ -1,6 +1,6 @@
 -- someone will find it: the shared pond.
 -- Paste this whole file into Supabase's SQL Editor and press Run. Running it again is safe, and so is
--- running it over an older version of this file: it never deletes a koi.
+-- running it over an older version of this file: it never deletes a koi, a letter or a question.
 
 -- What a letter can be. Only "shown" ones ever reach a visitor.
 do $$ begin
@@ -67,6 +67,18 @@ create table if not exists public.today (
 );
 alter table public.today alter column koi_left set default 0;
 alter table public.today add column if not exists reports integer not null default 0;
+alter table public.today add column if not exists asked integer not null default 0;
+
+-- Questions for gracy. Nobody else ever sees one, until it has an answer AND shown is ticked.
+create table if not exists public.questions (
+  question text not null check (char_length(question) between 1 and 300),
+  -- Write the answer here,
+  answer text,
+  -- and then tick this. Untick it to take both away again.
+  shown boolean not null default false,
+  asked_at timestamptz not null default now(),
+  id uuid primary key default gen_random_uuid()
+);
 
 -- The older doors, which took other things.
 drop function if exists public.leave_koi(text, integer, text, integer);
@@ -196,12 +208,40 @@ begin
   return json_build_object('done', found);
 end $$;
 
--- Lock every door. Only the website's own server, with the secret key, may use the seven
+-- Ask gracy something. Says {"sent": true}, or {"sent": false} when it was enough for today. It gives nothing back.
+create or replace function public.ask_question(p_question text, p_code text, p_most integer)
+returns json language plpgsql security definer set search_path = '' as $$
+declare
+  v_today date := (now() at time zone 'utc')::date;
+begin
+  delete from public.today where day < v_today;
+  insert into public.today as t (code, day, asked) values (p_code, v_today, 1)
+    on conflict (code) do update set asked = t.asked + 1 where t.asked < p_most;
+  if not found then
+    return json_build_object('sent', false);
+  end if;
+  insert into public.questions (question) values (p_question);
+  return json_build_object('sent', true);
+end $$;
+
+-- What visitors may read: only questions with an answer that are also marked as shown, the newest first.
+create or replace function public.answered_questions(p_want integer)
+returns json language sql security definer set search_path = '' as $$
+  select coalesce(json_agg(json_build_object('question', q.question, 'answer', q.answer) order by q.asked_at desc), '[]')
+  from (
+    select question, answer, asked_at from public.questions
+    where shown and btrim(coalesce(answer, ''), E' \t\r\n') <> ''
+    order by asked_at desc limit least(p_want, 100)
+  ) q;
+$$;
+
+-- Lock every door. Only the website's own server, with the secret key, may use the nine
 -- functions above, and nobody may touch the tables from outside.
 alter table public.koi enable row level security;
 alter table public.pond enable row level security;
 alter table public.today enable row level security;
-revoke all on public.koi, public.pond, public.today from public, anon, authenticated, service_role;
+alter table public.questions enable row level security;
+revoke all on public.koi, public.pond, public.today, public.questions from public, anon, authenticated, service_role;
 revoke all on function public.leave_koi(text, text, text, integer, text, text, integer) from public, anon, authenticated;
 revoke all on function public.next_letters(uuid[], integer[], uuid[], integer) from public, anon, authenticated;
 revoke all on function public.subject_letters(text, uuid[], uuid[], integer) from public, anon, authenticated;
@@ -209,6 +249,8 @@ revoke all on function public.letters_read(uuid[]) from public, anon, authentica
 revoke all on function public.swimming_koi(integer) from public, anon, authenticated;
 revoke all on function public.found_counts(uuid[]) from public, anon, authenticated;
 revoke all on function public.report_letter(uuid, text, integer) from public, anon, authenticated;
+revoke all on function public.ask_question(text, text, integer) from public, anon, authenticated;
+revoke all on function public.answered_questions(integer) from public, anon, authenticated;
 grant execute on function public.leave_koi(text, text, text, integer, text, text, integer) to service_role;
 grant execute on function public.next_letters(uuid[], integer[], uuid[], integer) to service_role;
 grant execute on function public.subject_letters(text, uuid[], uuid[], integer) to service_role;
@@ -216,4 +258,6 @@ grant execute on function public.letters_read(uuid[]) to service_role;
 grant execute on function public.swimming_koi(integer) to service_role;
 grant execute on function public.found_counts(uuid[]) to service_role;
 grant execute on function public.report_letter(uuid, text, integer) to service_role;
+grant execute on function public.ask_question(text, text, integer) to service_role;
+grant execute on function public.answered_questions(integer) to service_role;
 notify pgrst, 'reload schema';

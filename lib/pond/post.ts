@@ -14,12 +14,12 @@ import type { Choice } from "./words";
 /** Asked: they chose something else to do, without saying how today is. */
 export type Manner = Choice | "asked";
 
-/** How long after the letter comes out the quiet links appear, in seconds. */
-export const LINKS_AFTER: Record<Choice, number> = { heavy: 10, okay: 6, good: 6 };
+/** How long after the answer the way back, and to someone to talk to, is there, in seconds. */
+export const LINKS_AFTER = 3.2;
+/** And how long after the first letter comes out "another one" is. On an okay day the buds are there at once, and so is it. */
+export const MORE_AFTER: Record<Choice, number> = { heavy: 6, okay: 0, good: 4.5 };
 
-/** How long the small question stays away once there is no letter to read, in seconds. */
-export const RETURN = 60;
-/** And how soon the question itself is back, for someone who has not answered it. */
+/** How soon the question is back, for someone who has not answered it. */
 export const HOME = 1.2;
 
 /** Leaning toward where something wants to be. */
@@ -166,7 +166,10 @@ export class Post {
   private mine: { words: Words; from: string } | null = null;
   /** Seconds since the letter came out; the links wait for it. */
   private since = -1;
+  /** Seconds since the answer. */
+  private spent = 0;
   private linked = false;
+  private offered = false;
   /** Its koi has gone to rest beside the sheet. */
   private settled = false;
   private errand: Errand | null = null;
@@ -277,18 +280,21 @@ export class Post {
       this.lotuses.forEach((l) => l.leave());
       this.carriers = [];
       this.page.buds([]);
-      this.unlink();
+      this.link(false, false);
     } else {
       this.settled = false;
       this.nextBud = 2;
-      this.linked = this.choice !== null && !this.asked;
-      this.page.links(this.linked);
+      const answered = this.choice !== null && !this.asked;
+      this.link(answered, answered);
     }
   }
 
-  private unlink() {
-    this.linked = false;
-    this.page.links(false);
+  /** Which of the words at the bottom are there. */
+  private link(on: boolean, more: boolean) {
+    this.linked = on;
+    this.offered = more;
+    this.page.links(on);
+    this.page.more(more);
   }
 
   /** Koi that have a letter to look after. */
@@ -299,11 +305,6 @@ export class Post {
   /** Nobody has said how today is. */
   get asked() {
     return this.choice === "asked";
-  }
-
-  /** How long the question stays away once there is no letter to read. */
-  get patience() {
-    return this.asked ? HOME : RETURN;
   }
 
   /** Something else still needs the middle: the question waits. */
@@ -351,9 +352,10 @@ export class Post {
     this.mood = { heavy: -1, okay: 0, good: 1, asked: 0 }[choice];
     this.school.tempo = { heavy: 0.72, okay: 1, good: 1.14, asked: 1 }[choice];
     this.page.mood(choice);
-    this.page.links(false);
-    this.linked = this.settled = false;
+    this.link(false, false);
+    this.settled = false;
     this.since = -1;
+    this.spent = 0;
     this.quiet = 0;
     this.more = false;
     this.waited = 0;
@@ -388,6 +390,11 @@ export class Post {
     return this.gone.age < 100;
   }
 
+  /** The sheet is still folding away in the middle. */
+  get closing() {
+    return this.stage === "folding";
+  }
+
   /** A letter, or a koi with one, is here or on its way. */
   get active() {
     return this.stage !== "none" || this.more;
@@ -403,19 +410,20 @@ export class Post {
   /** Back to how it was before anyone answered. */
   end() {
     if (this.stage === "open" || this.stage === "out") this.close();
+    // One that was just opening goes softly, too.
+    else if (this.stage === "opening") this.fading = 1;
     this.choice = this.mine = null;
     this.mood = 0;
     this.school.tempo = 1;
     this.page.mood(null);
-    this.page.links(false);
-    this.linked = false;
+    this.link(false, false);
     this.quiet = 0;
     this.free();
     this.lotuses.forEach((l) => l.leave());
     this.carriers = [];
     this.page.buds([]);
     if (this.stage !== "folding") this.enter("none");
-    this.letter.set(0, 0, 1, 0, 0);
+    if (!this.fading) this.letter.set(0, 0, 1, 0, 0);
     for (const p of this.petals) if (p.age >= 0) p.age = Math.max(p.age, 60);
   }
 
@@ -521,7 +529,6 @@ export class Post {
     this.gift = carrier.gift;
     this.carriers.splice(index, 1);
     lotus.koi = koi;
-    this.unlink();
     const way = new Way(koi, koi.heading, ahead(koi, koi.heading, 1.1), koi.heading);
     this.errand = send(koi, way, Math.min(koi.speed, 0.8));
     this.openLetter(lotus);
@@ -532,8 +539,6 @@ export class Post {
     if (this.stage === "opening" || this.stage === "coming" || (this.stage === "out" && !this.readable)) return;
     this.more = true;
     this.mine = null;
-    // On a heavy day the way to someone to talk to stays in sight.
-    if (this.choice !== "heavy") this.unlink();
     if (this.stage === "open" || this.stage === "out") this.close();
   }
 
@@ -551,6 +556,7 @@ export class Post {
     const quick = dt * this.haste;
     this.clock += quick * (this.stage === "out" && choice ? PACE[choice] : 1);
     if (this.since >= 0) this.since += dt;
+    this.spent += dt;
     if (this.set && this.stage === "waiting") this.clock = 0;
     if (this.stage === "waiting" && choice && this.clock > WAIT[choice] && !this.late(dt)) this.arrive();
     const left = this.lead();
@@ -560,10 +566,9 @@ export class Post {
     }
 
     if (choice === "okay") this.tend(dt);
-    const settled = this.stage === "none" ? !this.more : this.readable || this.stage === "folding";
-    if (choice && !this.linked && !this.paused && choice !== "asked" && settled && this.since > LINKS_AFTER[choice]) {
-      this.linked = true;
-      this.page.links(true);
+    if (choice && choice !== "asked" && !this.paused) {
+      if (!this.linked && this.spent > LINKS_AFTER) this.link(true, false);
+      else if (this.linked && !this.offered && (choice === "okay" || this.since > MORE_AFTER[choice])) this.link(true, true);
     }
     const reading = this.stage !== "none" || this.more || this.paused;
     const counts = choice === "okay" || choice === "asked" || (this.since >= 0 && choice !== null);
@@ -662,7 +667,8 @@ export class Post {
       // Seen inside as the petals part.
       const seen = smooth(from.bloom, 1.15, 1.75);
       letter.order = 6.8;
-      letter.set(from.x, from.y, from.size * 0.4 * (0.8 + 0.2 * seen), from.turn * 0.3, seen);
+      this.last = [from.x, from.y, from.size * 0.4 * (0.8 + 0.2 * seen), from.turn * 0.3, seen];
+      letter.set(...this.last);
       if (from.bloom > 1.98 && t > 0.6) {
         this.enter("out");
         this.start = { x: from.x, y: from.y, size: from.size * 0.4, turn: from.turn * 0.3 };
@@ -718,6 +724,12 @@ export class Post {
       sheet.set(0, 0, 1, 0, 0, 0, 0, 0);
     }
 
+    if (this.fading > 0) {
+      this.fading = this.stage === "none" ? Math.max(this.fading - dt / 0.7, 0) : 0;
+      const [x, y, size, turn, seen] = this.last;
+      if (this.stage === "none") letter.set(x, y, size, turn, seen * this.fading);
+    }
+
     // Folded, it drifts off and slips under a lily pad.
     const { gone } = this;
     if (gone.age < 100) {
@@ -731,6 +743,9 @@ export class Post {
     }
   }
 
+  /** A letter seen in its flower when everything was put away, and how much of it is left. */
+  private fading = 0;
+  private last: [number, number, number, number, number] = [0, 0, 1, 0, 0];
   private start = { x: 0, y: 0, size: 1, turn: 0 };
 
   private nearestPad(from: Point): Point {

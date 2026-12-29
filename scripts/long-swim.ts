@@ -1,7 +1,8 @@
 /**
  * Watches the koi for a long time without drawing them.
  * Run: npm run test:swim            (or: npm run test:swim -- 1,2,3 phone)
- * Koi take turns under the lily pads all the while. Add "words" for the first screen, with everything that is written on it.
+ * Koi take turns under the lily pads all the while. Add "words" for the first screen, with everything that is written on it,
+ * or "things" for the little things to do.
  */
 import first from "./first-screen.json";
 import { seeded } from "../lib/pond/random";
@@ -14,8 +15,9 @@ const MINUTES = 10;
 const HZ = 60;
 const EVERY = 6; // look ten times a second
 const seeds = (process.argv[2] ?? "1,2,3,4,5,6").split(",").map(Number);
-const written = process.argv.includes("words");
-/** The question, its answers, the two links and the golden words, in pixels as the page lays them out: left, top, width, height. */
+const things = process.argv.includes("things");
+const written = things || process.argv.includes("words");
+/** The question, its answers and the four golden words; or the way back and the six little things. In pixels, as the page lays them out: left, top, width, height. */
 const FIRST: Record<string, number[][]> = first;
 /** What people might have left. */
 const LEFT = ["ogon", "tancho", "tancho", "kohaku", "showa", "ogon", "asagi", "platinum", "shusui", "bekko", "sanke", "hi-utsuri", "kohaku"];
@@ -53,7 +55,7 @@ for (const { name, width, height } of screens) {
       turns.welcome(KOI, true);
       if (written) {
         const u = (2 * halfW) / width;
-        const texts = FIRST[name].map(([x, y, w, h], i) => ({ x: (x + w / 2) * u - halfW, y: halfH - (y + h / 2) * u, halfWidth: (w / 2) * u, halfHeight: (h / 2) * u, seen: true, alone: name.endsWith("phone") && i >= 6 }));
+        const texts = FIRST[things ? `${name}-things` : name].map(([x, y, w, h], i) => ({ x: (x + w / 2) * u - halfW, y: halfH - (y + h / 2) * u, halfWidth: (w / 2) * u, halfHeight: (h / 2) * u, seen: true, alone: name.endsWith("phone") && i >= (things ? 1 : 4) }));
         school.keep.set(texts, { x: halfW, y: halfH });
       }
       const chance = seeded(seed + 999);

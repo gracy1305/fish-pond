@@ -241,6 +241,28 @@ export class Mail {
     if (this.shared) void this.send("report", { id: gift.id }).catch(() => {});
   }
 
+  /** A question for gracy. It is not kept on this device, so if it cannot go, the page still has it. */
+  async question(question: string): Promise<"sent" | "full" | "later" | "no" | "here"> {
+    if (!this.shared) return "here";
+    try {
+      const { status, sent, no } = await this.send("ask", { question });
+      return status === 429 ? "full" : no ? "no" : sent === true ? "sent" : "later";
+    } catch {
+      return "later";
+    }
+  }
+
+  /** What gracy has answered and chosen to show, the newest first. */
+  async answered(): Promise<{ question: string; answer: string }[]> {
+    if (!this.shared) return [];
+    try {
+      const { answered } = await this.send("answered");
+      return Array.isArray(answered) ? answered.filter((a) => isText(a?.question) && isText(a?.answer) && a.answer.trim() !== "") : [];
+    } catch {
+      return [];
+    }
+  }
+
   /** Let a koi go. If the pond cannot be reached it waits here, and goes next time. */
   async leave(koi: Koi, words: Words): Promise<Left> {
     const one = parcel(koi, words);

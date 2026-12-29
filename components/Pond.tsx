@@ -16,15 +16,21 @@ export default function Pond() {
     <div ref={root} className="pond" data-phase="arriving">
       <canvas role="img" aria-label="Koi swimming slowly in a quiet pond with lily pads and lotus flowers" />
       <div className="words">
+        <div className="welcome">
+          <p data-line="hello">hi, i’m <em>gracy</em></p>
+          <p data-line="more">welcome to my pond. stay as long as you like.</p>
+        </div>
         <h1 data-line="question" aria-label="How’s today?" tabIndex={-1}>How<span className="petal">’</span>s <em>today?</em></h1>
         <div className="choices" role="group" aria-label="How’s today?">
           <button type="button" data-line="heavy" data-choice="heavy">heavy</button>
           <button type="button" data-line="okay" data-choice="okay">okay</button>
           <button type="button" data-line="good" data-choice="good">good</button>
         </div>
-        <div className="main-links">
-          <button type="button" className="golden leave-one">leave a koi for someone</button>
-          <button type="button" className="golden read-letters" aria-haspopup="dialog">read letters</button>
+        <div className="main-links floating">
+          <button type="button" className="golden leave-one"><span>leave a koi</span></button>
+          <button type="button" className="golden read-letters" aria-haspopup="dialog"><span>read letters</span></button>
+          <button type="button" className="golden little-things"><span>little things to do</span></button>
+          <button type="button" className="golden about-gracy" aria-haspopup="dialog"><span>about gracy</span></button>
         </div>
         <button type="button" className="again" data-line="again">How’s <em>today?</em></button>
         <article className="letter" aria-live="polite">
@@ -42,7 +48,11 @@ export default function Pond() {
         <div className="links">
           <button type="button" className="open-one">open a letter</button>
           <button type="button" className="another">another one</button>
-          <a className="help" href="https://findahelpline.com" target="_blank" rel="noopener noreferrer">if it’s more than a bad day</a>
+          <div className="extras">
+            <a className="help" href="https://findahelpline.com" target="_blank" rel="noopener noreferrer">if it’s more than a bad day</a>
+            <button type="button" className="leave-more">leave a koi for someone</button>
+            <button type="button" className="back">back to the pond</button>
+          </div>
         </div>
         <button type="button" className="put-away">put the letter away</button>
         <div className="leaving" role="group" aria-label="Leave a koi for someone"></div>

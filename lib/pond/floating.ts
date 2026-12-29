@@ -67,17 +67,11 @@ const restingAt = ({ corner, at }: Piece, halfWidth: number, halfHeight: number,
   y: corner ? corner[1] * (halfHeight - at[1] * scale) : at[1] * halfHeight,
 });
 
-/** The lily pads a koi can slip under. */
+/** The lily pads a koi can slip under, before anyone has moved one. */
 export const padsIn = (halfWidth: number, halfHeight: number) =>
   PIECES.filter((p) => p.kind === "pad" && isIn(p, halfWidth, halfHeight))
     .map((p) => ({ ...restingAt(p, halfWidth, halfHeight, sizeIn(halfWidth, halfHeight)), size: p.size }))
     .filter((p) => Math.abs(p.x) < halfWidth - 0.5 && Math.abs(p.y) < halfHeight - 0.4);
-
-/** Every leaf and flower that stays in its place: where it is, and how far it reaches from its middle. */
-export const plantsIn = (halfWidth: number, halfHeight: number) => {
-  const scale = sizeIn(halfWidth, halfHeight);
-  return PIECES.filter((p) => p.kind !== "petal" && isIn(p, halfWidth, halfHeight)).map((p) => ({ ...restingAt(p, halfWidth, halfHeight, scale), reach: (p.size * scale) / 2 + 0.12 }));
-};
 
 /** The picture's clear border, so a size means the visible piece. */
 export const BORDER = 1 / 0.84;
@@ -103,11 +97,28 @@ export const reaches = (distance: number) => (2.1 - Math.sqrt(Math.max(4.41 - 0.
 export class Floating {
   readonly shade: Mesh;
   readonly body: Mesh;
-  private homeX = 0;
-  private homeY = 0;
+  /** Where it belongs: its first place, or wherever someone has left it. */
+  homeX = 0;
+  homeY = 0;
+  /** How fast it is being moved, and how fast it turns with that. */
+  velocityX = 0;
+  velocityY = 0;
+  swing = 0;
+  /** Out of the way of words for now, from where it belongs. */
+  asideX = 0;
+  asideY = 0;
+  /** Someone has moved it, so it keeps off the words from now on. */
+  moved = false;
+  /** A flower rests on this pad, and goes where it goes. */
+  on: Floating | null = null;
+  /** 0 not there yet, 1 as usual. */
+  veil = 1;
   private x = 0;
   private y = 0;
-  private scale = 1;
+  private half = { x: 0, y: 0 };
+  /** Drifting in from beyond the edge: from how far, when, and for how long. */
+  private coming = { x: 0, y: 0, turn: 0, wait: 0, takes: 0, age: Infinity };
+  scale = 1;
   private angle: number;
   private spin: number;
   private tiltX = 0;
@@ -159,24 +170,76 @@ export class Floating {
   place(halfWidth: number, halfHeight: number) {
     this.shade.visible = this.body.visible = isIn(this.piece, halfWidth, halfHeight);
     this.scale = sizeIn(halfWidth, halfHeight);
-    ({ x: this.homeX, y: this.homeY } = restingAt(this.piece, halfWidth, halfHeight, this.scale));
+    if (this.moved && this.half.x) {
+      // It stays where it was left, however the page is turned.
+      this.homeX *= halfWidth / this.half.x;
+      this.homeY *= halfHeight / this.half.y;
+    } else ({ x: this.homeX, y: this.homeY } = restingAt(this.piece, halfWidth, halfHeight, this.scale));
+    this.half = { x: halfWidth, y: halfHeight };
+  }
+
+  /** On the water here, on a screen of this shape. */
+  get there() {
+    return this.body.visible;
+  }
+
+  /** From its middle to its rim. */
+  get reach() {
+    return (this.piece.size * this.scale) / 2;
+  }
+
+  /** Where it is, apart from its own small drifting. */
+  get at() {
+    return { x: this.homeX + this.asideX, y: this.homeY + this.asideY };
+  }
+
+  /** Come in from beyond the nearest edge, after this long. */
+  come(wait: number, takes: number) {
+    const { homeX: x, homeY: y, half } = this;
+    const out = this.reach + 0.6;
+    const [toX, toY] = [half.x - Math.abs(x) + out, half.y - Math.abs(y) + out];
+    const [sideX, sideY] = [x < 0 ? -1 : 1, y < 0 ? -1 : 1];
+    // Mostly from its own side, a little from along the bank.
+    const across = toX < toY;
+    this.coming = { x: sideX * (across ? toX : 0.35 * toY), y: sideY * (across ? 0.35 * toX : toY), turn: 0.5 * sideX * sideY, wait, takes, age: 0 };
+  }
+
+  /** What is still on its way arrives sooner. */
+  hasten() {
+    const { coming } = this;
+    if (coming.age > coming.wait + coming.takes) return;
+    const u = clamp((coming.age - coming.wait) / coming.takes, 0, 1);
+    coming.takes = 1.3;
+    coming.wait = 0;
+    coming.age = u * 1.3;
   }
 
   /** Petals drift out of the way of words, and of water that is needed. */
   update(dt: number, t: number, rings: Ring[], keep?: Keep, also: Clearing | null = null) {
     const petal = this.piece.kind === "petal";
-    this.angle += this.spin * dt;
+    this.angle += (this.spin + this.swing) * dt;
     const roam = petal ? 0.55 : 0.09;
-    this.x = this.homeX + this.wanderX(t) * roam * this.scale;
-    this.y = this.homeY + this.wanderY(t) * roam * this.scale;
+    this.x = this.homeX + this.asideX + this.wanderX(t) * roam * this.scale;
+    this.y = this.homeY + this.asideY + this.wanderY(t) * roam * this.scale;
+    let turned = 0;
+    const { coming } = this;
+    if (coming.age < coming.wait + coming.takes) {
+      coming.age += dt;
+      // Carried in, and slower and slower as it comes to rest.
+      const left = (1 - clamp((coming.age - coming.wait) / coming.takes, 0, 1)) ** 3;
+      this.x += coming.x * left;
+      this.y += coming.y * left;
+      turned = coming.turn * left;
+    }
     if (petal && keep) ({ x: this.x, y: this.y } = this.shy.from({ x: this.x, y: this.y }, this.piece.size * 0.6, keep, also, dt));
-    if (petal) this.own.uShown.value = this.shy.shown;
+    if (this.piece.kind === "pad") this.own.uShown.value = this.veil;
+    else if (petal) this.own.uShown.value = this.shy.shown * this.veil;
     else if (this.piece.kind === "lotus" && keep) {
       // A flower keeps its place, but not on top of a word.
       const size = this.piece.size * 0.32 * this.scale;
       const over = keep.texts.some((t) => inside(wider(t, size), this.x, this.y) > 0);
       this.shown = clamp(this.shown + (over ? -dt : dt) / 1.4, 0, 1);
-      this.own.uShown.value = this.shown;
+      this.own.uShown.value = this.shown * this.veil;
     }
 
     // A damped rocking, pushed by whatever ripple is passing underneath.
@@ -207,7 +270,7 @@ export class Floating {
       this.x + this.tiltX * 0.12,
       this.y + this.tiltY * 0.12,
       this.piece.size * BORDER * this.scale,
-      this.angle + 0.1 * this.wanderTurn(t),
+      this.angle + turned + 0.1 * this.wanderTurn(t),
     );
   }
 

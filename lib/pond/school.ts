@@ -134,6 +134,10 @@ export class School {
     if (clearing) this.visitor = this.company.visitor;
   }
 
+  get clearing() {
+    return this.company.clearing ?? null;
+  }
+
   /** Koi of these kinds stay out of sight just now, except the ones named here. */
   private away: { kinds: string[]; but: Swimmer | null } = { kinds: [], but: null };
   hide(kinds: string[], but: Swimmer | null = null) {

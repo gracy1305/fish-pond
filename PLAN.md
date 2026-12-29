@@ -3,18 +3,22 @@
 A calm, full-screen koi pond on the web, and a kind little community space.
 On a good day you leave a fish. On a bad day a fish finds you.
 
-**Status, 23 December 2026:** the pond, the opening question, letters, leaving a koi and the shared pond are built and approved. New, and waiting for approval: colors, subjects and written letters, the visitor's own koi, reading letters by subject, six little things to do, and approving and reporting letters. The first screen was rearranged the same day. Nothing is online yet; [SETUP.md](SETUP.md) says how. Not tried yet: real phones, a real Supabase project and real screen readers.
+**Status, 23 December 2026:** the pond, the opening question, letters, leaving a koi and the shared pond are built and approved. New, and waiting for approval: colors, subjects and written letters, the visitor's own koi, reading letters by subject, six little things to do, and approving and reporting letters. The first screen was rearranged the same day. **29 December 2026**, waiting for approval: the welcome, a smaller first screen, quieter endings, lily pads that can be moved, and about gracy with questions. Nothing is online yet; [SETUP.md](SETUP.md) says how. Not tried yet: real phones, a real Supabase project and real screen readers.
 
 **The master prompt of 23 December replaces parts of this plan.** Where the two differ, this list is right:
 
 - **Name:** the site is called "someone will find it".
 - **Leaving a koi:** choose a koi (arrows, or a row of ten small ones), one of six muted colors or natural, who it is for ("anyone at all", or one of eight subjects), and write a letter of up to 200 characters or use one of our quotes.
 - **Written letters** wait until they are approved. Links, emails, phone numbers, handles and slurs are turned away kindly. If the writer may be hurting, the page shows findahelpline.com and does not send it.
-- **The first screen:** "How's today?" is one part of the pond, a little above the middle, with heavy, okay and good under it. "leave a koi for someone" and "read letters" are always there, whether or not it is answered. Gold always means "you can tap this".
-- **Read letters** opens a lined sheet with two tabs: letters by subject with the number of approved ones, and little things to do. A subject opens straight away: the visitor's own letter first, then other people's (least read, then newest), then the book quotes. Nothing comes again until all have been read.
+- **The welcome:** empty water, then "hi, i'm gracy". The koi and pads come in, the Kohaku passes the words and they dissolve into its wake, and "How's today?" surfaces. About 7 seconds, 2 for someone who has been before; a tap skips it; simple fades with reduced motion.
+- **The first screen:** "How's today?" with heavy, okay and good, and four golden words: leave a koi, read letters, little things to do, about gracy. "find my koi" joins them if they left one. Gold always means "you can tap this".
+- **After an answer** all of those dissolve. Heavy keeps "another one", "if it's more than a bad day" and "back to the pond"; okay and good keep "another one", "leave a koi for someone" and "back to the pond". The question only comes back when they ask for it.
+- **Lily pads and lotuses** can be dragged. They stay where they are left for the visit, and drift off anything written.
+- **About gracy:** a small sheet with a few words, social links from `lib/socials.ts`, and "ask me anything" (300 characters, no name). A question is seen only by gracy until it has an answer and is marked as shown.
+- **Read letters** opens a lined sheet with letters by subject and the number of approved ones. A subject opens straight away: the visitor's own letter first, then other people's (least read, then newest), then the book quotes. Nothing comes again until all have been read.
 - **Heavy, okay and good** only bring letters for "anyone at all" and eleven general quotes, and never show a subject. Heavy skips the two cheerful ones.
 - **Their own koi** swims freely with the others. "yours" shows for about 4 seconds after "find my koi", and tapping it then opens its letter.
-- **Little things to do:** let it go, feed the koi, breathe, rain, lanterns, untangle the lilies. They drift as golden words that shed a little gold dust, always all six; on phones they are smaller, three above the question and three below the links, with 5 or 6 koi. No scores, no timers, no winning. Sound is made in code and only starts when one is opened.
+- **Little things to do:** let it go, feed the koi, breathe, rain, lanterns, untangle the lilies. Tapping "little things to do" dissolves the first screen and all six float out as golden words, with "back to the pond". No scores, no timers, no winning. Sound is made in code and only starts when one is opened.
 - **Art:** six more images (12 credits): the lined sheet, the folded paper, the paper boat, the food bowl, the skipping stone and the lantern. The folded paper and the stone are no longer used.
 
 ## 1. What the visitor sees

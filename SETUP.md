@@ -31,11 +31,11 @@ Button names on these sites change now and then. If one looks a little different
 3. Click the **copy** button at the top right of the file (two small squares).
 4. Go back to Supabase. In the menu on the left, click **SQL Editor**.
 5. Click in the large empty box and paste.
-6. Click **Run**. If it warns you about the changes, click to run it anyway. The file only creates things; it never deletes a koi.
+6. Click **Run**. If it warns you about the changes, click to run it anyway. It never deletes a koi, a letter or a question.
 7. You should see **Success. No rows returned**. Supabase may also mention that some tables have “RLS enabled” but no policy. That is on purpose: it means nobody can reach them from outside.
-8. In the menu on the left, click **Table Editor**. You should see three tables: `koi`, `pond` and `today`.
+8. In the menu on the left, click **Table Editor**. You should see four tables: `koi`, `pond`, `questions` and `today`.
 
-**Did you already run an older `setup.sql`?** Copy the whole new file, paste it and press **Run** in the same way. It updates the old tables and keeps every koi, including the ones you have hidden. Do this before you put the new version of the site online.
+**Did you already run an older `setup.sql`?** Copy the whole new file, paste it and press **Run** in the same way. It adds what is new (now: `questions`) and keeps every koi, letter and setting, including the ones you have hidden or not read yet. You can run it as often as you like. Do this before you put the new version of the site online.
 
 ### Find the two keys
 
@@ -87,7 +87,7 @@ Vercel puts the branch called `main` online. At the moment `main` holds only a s
 
 ## Part 4. Check that it works
 
-1. Open your new address. Click **leave a koi for someone**. Choose a koi, then a color, then **anyone at all**. Write a few words and click **send it**.
+1. Open your new address. Click **leave a koi**. Choose a koi, then a color, then **anyone at all**. Write a few words and click **send it**.
 2. In Supabase, open **Table Editor**, then `koi`. Your koi is in the only row: which koi, which color, your words in `note`, and when. Its `state` is `waiting`, so nobody else can see it yet.
 3. Double-click `waiting`, choose `shown` and save. You have just approved your first letter.
 4. Open the site in a private window, or on another device, and answer **good**. A koi brings your letter, and under it you see **left by a stranger**.
@@ -132,6 +132,31 @@ If the list is empty, nothing is waiting. The pond is fine without you: until yo
 
 **What to look for.** The site already turns away links, emails, phone numbers, social handles, common slurs and letters that sound like the writer may be hurting. It works best in English, and nothing automatic catches everything. You are the real check: look for names, private details, unkind words in any language, and advice that could hurt someone.
 
+### Read and answer questions
+
+When someone uses **ask me anything**, their question waits in the table `questions`. Only you can see it there. Nothing tells you about a new one, so look now and then.
+
+1. In Supabase, open **Table Editor**, then `questions`. The newest are easiest to find with **Sort**, `asked_at`, **ascending** off.
+2. Read the `question` column. Double-click a long one to see all of it.
+3. To answer, double-click `answer`, write your words and save.
+4. When you want everyone to see both, set `shown` to `true`. Within about ten minutes they are under **questions i've answered**, in **about gracy**.
+
+| You want to | Do this |
+|---|---|
+| **Keep it private** | Leave `shown` as `false`. Nobody else sees the question or your answer. |
+| **Take an answer back** | Set `shown` to `false` again. It is gone for new visitors within about ten minutes. |
+| **Delete a question** | Tick the box at the start of its row, then **Delete**. This cannot be undone. |
+
+A question only appears when it has an answer **and** `shown` is `true`. Until there is one, visitors do not see that part at all.
+
+There is no name or email with a question, so you can't write back to one person. Before you show one, check that it holds no private details: everyone will read it exactly as it was written. You can change the `question` text first.
+
+If a question sounds like someone may be hurting, the page has already shown them where to find help and did not send it. Some will still get through.
+
+### Your instagram and linkedin
+
+Open `lib/socials.ts` on GitHub, click the pencil, and paste each full address between its quotes. It must start with `https://`. One that is empty is not shown. Click **Commit changes**, and Vercel updates the site by itself.
+
 ### Which letter comes first
 
 Under each subject, letters by people come before book quotes. Those read least often come first, and among equals the newest. Nobody sees one twice until they have seen them all. The number beside a subject counts only the letters you have approved, so in the beginning there is no number at all, and the quotes are there to read. It appears with the first letter you approve.
@@ -159,11 +184,12 @@ A letter that is already on somebody's screen, or on its way to them, may still 
 ## What is stored
 
 - **For each koi:** which koi, its color, who it is for (a subject, such as “is tired”, or nothing for “anyone at all”), one of our quotes or the letter someone wrote, when it was left, how many times it has been read, whether it is on its way to someone, and its state (waiting, shown, hidden or reported). **Nothing about who left it.**
-- **To keep to about 5 koi a day, and 5 reports:** a scrambled code for the visitor's internet connection and two counts. The code changes every day, and yesterday's is deleted the next time anyone uses the pond. The address itself is never stored in the database.
-- **On the visitor's own device:** a cookie with today's count, the koi they left with its letter (so it can greet them again), which letters and quotes they have read, any koi still waiting to be sent, and whether they muted the sound.
+- **For each question to you:** the question, when it was asked, your answer, and whether it is shown. **Nothing about who asked.**
+- **To keep to about 5 koi, 5 questions and 5 reports a day:** a scrambled code for the visitor's internet connection and three counts. The code changes every day, and yesterday's is deleted the next time anyone uses the pond. The address itself is never stored in the database.
+- **On the visitor's own device:** two cookies with today's counts (koi and questions), the koi they left with its letter (so it can greet them again), which letters and quotes they have read, any koi still waiting to be sent, and whether they muted the sound.
 - **Never:** names, accounts, answers to “How's today?”, location, or who reported what.
 - **Never, not even for a moment:** what someone types in “let it go”. It is not saved or sent anywhere. The check for danger happens on their own device.
 
-People can type anything into a letter, so a private detail could be in one until you delete it. The page asks them not to.
+People can type anything into a letter or a question, so a private detail could be in one until you delete it. The page asks them not to.
 
 Like any web host, Vercel handles visitors' internet addresses in order to send them the page, and may keep them briefly in its own logs.

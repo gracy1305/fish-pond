@@ -51,17 +51,19 @@ if (process.argv.includes("serve")) {
   let address = 0;
   /** Someone with their own browser and their own connection. */
   const visitor = (from = `203.0.113.${++address}`) => {
-    let cookie = "";
+    // Koi and questions are counted on two notes of their own, as a browser would keep them.
+    const jar = new Map();
     return {
+      get jar() { return [...jar].map((c) => c.join("=")).join("; "); },
       async post(path, body, headers = {}) {
-        const reply = await fetch(`${site}/api/${path}`, { method: "POST", headers: { "content-type": "application/json", "x-real-ip": from, ...(cookie && { cookie }), ...headers }, body: typeof body === "string" ? body : JSON.stringify(body) });
+        const reply = await fetch(`${site}/api/${path}`, { method: "POST", headers: { "content-type": "application/json", "x-real-ip": from, ...(jar.size && { cookie: this.jar }), ...headers }, body: typeof body === "string" ? body : JSON.stringify(body) });
         const set = reply.headers.get("set-cookie");
-        if (set) cookie = set.split(";")[0];
+        if (set) jar.set(set.split("=")[0], set.split(";")[0].slice(set.indexOf("=") + 1));
         return { status: reply.status, set, ...(await reply.json()) };
       },
-      clear: () => (cookie = ""),
-      get cookie() { return cookie; },
-      set cookie(c) { cookie = c; },
+      clear: () => jar.clear(),
+      get cookie() { return this.jar; },
+      set cookie(v) { jar.set(v.split("=")[0], v.slice(v.indexOf("=") + 1)); },
     };
   };
   const next = (v, more = {}) => v.post("letter", { found: [], not: [], seen: [], want: 1, ...more });
@@ -157,7 +159,7 @@ if (process.argv.includes("serve")) {
     // Straight at the database, as a stranger would.
     const straight = async (method, path, key, body) => (await fetch(`${pond.url}/rest/v1/${path}`, { method, headers: { ...(key && { apikey: key }), "content-type": "application/json" }, body })).status;
     const doors = await Promise.all([
-      ...["koi", "pond", "today"].flatMap((t) => [
+      ...["koi", "pond", "today", "questions"].flatMap((t) => [
         straight("GET", t, pond.keys.publishable), straight("DELETE", `${t}?${t === "today" ? "code=neq.x" : "id=not.is.null"}`, pond.keys.publishable),
         straight("POST", t, pond.keys.publishable, "{}"), straight("PATCH", t, pond.keys.publishable, "{}"), straight("GET", t),
       ]),
@@ -168,9 +170,11 @@ if (process.argv.includes("serve")) {
       straight("POST", "rpc/swimming_koi", pond.keys.publishable, JSON.stringify({ p_want: 1 })),
       straight("POST", "rpc/found_counts", pond.keys.publishable, JSON.stringify({ p_ids: [] })),
       straight("POST", "rpc/report_letter", pond.keys.publishable, JSON.stringify({ p_id: "00000000-0000-4000-8000-000000000000", p_code: "x", p_most: 99 })),
+      straight("POST", "rpc/ask_question", pond.keys.publishable, JSON.stringify({ p_question: "x", p_code: "x", p_most: 99 })),
+      straight("POST", "rpc/answered_questions", pond.keys.publishable, JSON.stringify({ p_want: 1 })),
     ]);
     is("nobody can read, add, change or delete directly", doors.every((s) => s === 401 || s === 403), doors);
-    is("even the server's key can only use the seven functions", (await straight("GET", "koi", pond.keys.secret)) === 403);
+    is("even the server's key can only use the nine functions", (await straight("GET", "koi", pond.keys.secret)) === 403);
     is("nothing was lost", count() === before);
 
     // Looking after it.
@@ -280,10 +284,63 @@ if (process.argv.includes("serve")) {
     const pair = (await next(visitor())).letters.map((l) => l.note ?? l.quote).sort().join();
     is("a cheerful quote comes beside another letter, never instead of one", pair === "12,rest", pair);
 
+    // Questions for gracy: whatever a visitor asks for, one only comes back with an answer AND marked as shown.
+    pond.sql("truncate public.today");
+    const asker = visitor("203.0.113.77");
+    const secret = "do you ever feel lonely by the pond?";
+    const asked = await asker.post("ask", { question: secret });
+    const inside = () => pond.sql("select question, answer, shown from public.questions order by asked_at");
+    is("a question is kept for gracy, not answered and not shown", asked.sent === true && Object.keys(asked).sort().join() === "sent,set,status" && inside() === `${secret}||f`, [asked, inside()]);
+    is("nothing about who asked is kept", pond.sql("select string_agg(column_name, ',' order by ordinal_position) from information_schema.columns where table_schema = 'public' and table_name = 'questions'") === "question,answer,shown,asked_at,id");
+    const answered = async () => (await (await fetch(`${site}/api/answered?${Math.random()}`)).json()).answered;
+    const tell = async (method, path, key, body) => (await fetch(`${pond.url}/rest/v1/${path}`, { method, headers: { ...(key && { apikey: key }), "content-type": "application/json" }, body: body && JSON.stringify(body) })).text();
+    /** Every way a visitor could ask, and every way into the database without the server's key. */
+    const reach = async () => {
+      const ways = await Promise.all([
+        answered(), everything(), swimming(), (await fetch(site)).text(),
+        ...["ask", "answered", "letters", "letter", "pond", "found"].flatMap((w) => ["", "?shown=false", "?select=*"].map(async (q) => (await fetch(`${site}/api/${w}${q}`)).text())),
+        ...[pond.keys.publishable, "", "nonsense"].flatMap((key) => [tell("GET", "questions?select=*", key), tell("POST", "rpc/answered_questions", key, { p_want: 60 }), tell("POST", "rpc/ask_question", key, { p_question: "x", p_code: "x", p_most: 9 })]),
+        tell("GET", "questions?select=*", pond.keys.secret), tell("PATCH", "questions?shown=eq.false", pond.keys.secret, { shown: true }),
+        tell("POST", "rpc/answered_questions", pond.keys.secret, { p_want: 60 }),
+      ]);
+      return JSON.stringify(ways);
+    };
+    is("an unanswered question never reaches a visitor, by any way in", !(await reach()).includes("lonely"));
+    pond.sql("update public.questions set shown = true");
+    is("nor when it is marked as shown but has no answer", !(await reach()).includes("lonely") && (await answered()).length === 0);
+    for (const blank of ["''", "'   '", "E' \\n\\t '"]) {
+      pond.sql(`update public.questions set answer = ${blank}`);
+      is(`nor when the answer is ${blank}`, !(await reach()).includes("lonely"));
+    }
+    pond.sql("update public.questions set answer = 'sometimes. then a koi comes by.', shown = false");
+    is("nor when it is answered but not marked as shown, and nor does the answer", !/lonely|koi comes by/.test(await reach()));
+    pond.sql("update public.questions set shown = true");
+    const open = await answered();
+    is("(and those ways in would have found it)", (await reach()).includes("lonely"));
+    is("with both, the question and the answer are there, and nothing else", JSON.stringify(open) === JSON.stringify([{ question: secret, answer: "sometimes. then a koi comes by." }]), open);
+    await asker.post("ask", { question: "and a second one, not answered" });
+    is("one more question does not come along with it", (await answered()).length === 1 && !(await reach()).includes("second one"));
+    pond.sql("update public.questions set shown = false");
+    is("unticked, it is gone again", (await answered()).length === 0 && !(await reach()).includes("lonely"));
+    for (let i = 0; i < 3; i++) await asker.post("ask", { question: `more ${i}` });
+    const sixth = await asker.post("ask", { question: "a sixth" });
+    is("five questions a day from one browser", sixth.status === 429 && sixth.full === true && pond.sql("select count(*) from public.questions") === "5", sixth);
+    is("asking does not use up leaving koi", !!(await asker.post("leave", koi("asagi"))).id);
+    const crowd = await Promise.all(Array.from({ length: 24 }, (_, i) => visitor("203.0.113.78").post("ask", { question: `crowd ${i}` })));
+    is("and twenty from one connection", crowd.filter((r) => r.sent).length === 20 && crowd.filter((r) => r.status === 429).length === 4);
+    const badly = await Promise.all(bad.map((question) => visitor("203.0.113.79").post("ask", { question })));
+    is("the same filters as for letters", badly.every((r) => r.no === true && !r.sent) && !inside().match(/example|555|telegram|die|go on/), badly.map((r, i) => [bad[i], r.no]));
+    const unfit = await Promise.all([{ question: "" }, { question: "   " }, { question: 7 }, { question: "x".repeat(301) }, {}, { question: "hi", shown: true }, { question: "hi", answer: "yes" }].map((b) => visitor("203.0.113.80").post("ask", b)));
+    is("empty, too long, or with anything more, it is refused", unfit.every((r) => r.status === 400), unfit.map((r) => r.status));
+    is("300 characters are not too long", (await visitor("203.0.113.80").post("ask", { question: "x y".repeat(100) })).sent === true);
+    const markup = "<img src=x onerror=alert(1)> '); drop table public.questions; --";
+    await visitor("203.0.113.81").post("ask", { question: markup });
+    is("a question is only ever text", pond.sql("select count(*) from public.questions where question like '<img%'") === "1");
+
     // A pond made with the older setup.sql.
-    const DOORS = "drop function public.leave_koi, public.next_letters, public.subject_letters, public.letters_read, public.swimming_koi, public.found_counts, public.report_letter;";
+    const DOORS = "drop function public.leave_koi, public.next_letters, public.subject_letters, public.letters_read, public.swimming_koi, public.found_counts, public.report_letter, public.ask_question, public.answered_questions;";
     const old = (before) => readFile(new URL(`./old/setup-before-${before}.sql`, import.meta.url), "utf8");
-    pond.sql(`drop table public.koi, public.pond, public.today; ${DOORS} drop type public.letter_state`);
+    pond.sql(`drop table public.koi, public.pond, public.today, public.questions; ${DOORS} drop type public.letter_state`);
     pond.sql(await old("notes"));
     pond.sql("insert into public.koi (koi, quote, delivered) values ('ogon', 1, 4), ('showa', 2, 0); insert into public.koi (koi, quote, hidden) values ('bekko', 3, true); update public.pond set new_koi_welcome = false; insert into public.today (code, day, koi_left) values ('x', (now() at time zone 'utc')::date, 7)");
     const was = pond.sql("select id, koi, quote, left_at, delivered from public.koi order by id");
@@ -300,17 +357,33 @@ if (process.argv.includes("serve")) {
     is("the older doors are gone", Number(pond.sql("select count(*) from pg_proc where pronamespace = 'public'::regnamespace and proname in ('leave_koi', 'next_letters')")) === 2);
 
     // And one made with the setup.sql from before "anyone at all".
-    pond.sql(`drop table public.koi, public.pond, public.today; ${DOORS} drop type public.letter_state`);
+    pond.sql(`drop table public.koi, public.pond, public.today, public.questions; ${DOORS} drop type public.letter_state`);
     pond.sql(await old("anyone"));
     pond.sql("insert into public.koi (koi, note, subject, state, delivered) values ('ogon', 'keep me', 'tired', 'shown', 3), ('showa', 'still waiting', 'missing', 'waiting', 0); insert into public.koi (koi, quote, state) values ('bekko', 5, 'shown')");
     const kept = pond.sql("select * from public.koi order by id");
     pond.setup();
     pond.setup();
     is("the setup from last time keeps everything too, waiting letters waiting", pond.sql("select * from public.koi order by id") === kept);
-    is("with one door for each thing", pond.sql("select string_agg(proname, ',' order by proname) from pg_proc where pronamespace = 'public'::regnamespace and prosecdef") === "found_counts,leave_koi,letters_read,next_letters,report_letter,subject_letters,swimming_koi", pond.sql("select string_agg(proname, ',' order by proname) from pg_proc where pronamespace = 'public'::regnamespace and prosecdef"));
+    is("with one door for each thing", pond.sql("select string_agg(proname, ',' order by proname) from pg_proc where pronamespace = 'public'::regnamespace and prosecdef") === "answered_questions,ask_question,found_counts,leave_koi,letters_read,next_letters,report_letter,subject_letters,swimming_koi", pond.sql("select string_agg(proname, ',' order by proname) from pg_proc where pronamespace = 'public'::regnamespace and prosecdef"));
     let newer;
     for (let i = 0; i < 20 && !newer?.length; i++) newer = (await new Promise((r) => setTimeout(r, 150)), await list(visitor(), "tired"));
     is("its letters can be read in their lists, and the new quotes left", said(newer) === "keep me" && !!(await visitor().post("leave", koi("kohaku", 25, { subject: "good-day" }))).id, newer);
+
+    // And the one that is on the real project today.
+    pond.sql(`drop table public.koi, public.pond, public.today, public.questions; ${DOORS} drop type public.letter_state`);
+    pond.sql(await old("questions"));
+    pond.sql("insert into public.koi (koi, note, subject, state, delivered) values ('ogon', 'keep me', 'tired', 'shown', 3), ('showa', 'still waiting', 'missing', 'waiting', 0), ('asagi', 'put away', null, 'hidden', 0); insert into public.koi (koi, quote, state) values ('bekko', 5, 'shown'); update public.pond set new_koi_welcome = false; insert into public.today (code, day, koi_left, reports) values ('x', (now() at time zone 'utc')::date, 2, 1)");
+    const [koiNow, pondNow] = [pond.sql("select * from public.koi order by id"), pond.sql("select * from public.pond")];
+    pond.setup();
+    is("today's setup becomes this one with every koi, letter, state and count kept", pond.sql("select * from public.koi order by id") === koiNow && pond.sql("select * from public.pond") === pondNow && pond.sql("select code, koi_left, reports, asked from public.today") === "x|2|1|0");
+    pond.sql("insert into public.questions (question, answer, shown) values ('q1', null, false), ('q2', 'a2', true), ('q3', 'a3', false)");
+    const asks = pond.sql("select * from public.questions order by id");
+    pond.setup();
+    pond.setup();
+    is("run again and again it keeps the questions and answers too", pond.sql("select * from public.questions order by id") === asks && pond.sql("select * from public.koi order by id") === koiNow && pond.sql("select * from public.pond") === pondNow);
+    let shownNow;
+    for (let i = 0; i < 20 && !shownNow?.length; i++) shownNow = (await new Promise((r) => setTimeout(r, 150)), await answered());
+    is("and only the answered and shown one is there for visitors", JSON.stringify(shownNow) === '[{"question":"q2","answer":"a2"}]', shownNow);
 
     // Keys stay on the server.
     const page = await (await fetch(site)).text();

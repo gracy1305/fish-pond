@@ -3,11 +3,12 @@ import { clamp } from "./random";
 import type { School } from "./school";
 import type { Shoal } from "./shoal";
 import type { Clearing } from "./keep";
-import type { Post } from "./post";
+import { HOME, type Post } from "./post";
 import { bezier, type Point } from "./way";
+import type { Welcome } from "./welcome";
 import { CHOICES, type Choice, type Line, type Words } from "./words";
 
-/** What the page should offer: the choices, nothing, or the small question at the bottom. */
+/** What the page should offer: the choices, nothing, or the small question at the bottom of a pond nobody has answered. */
 export type Phase = "arriving" | "asking" | "gone" | "resting";
 
 /** How long the question waits for an answer, in seconds. */
@@ -21,7 +22,7 @@ export class Opening {
   /** Small rings that open under a word. */
   readonly rings: Ring[] = [];
   private clock = 0;
-  private stage: "coming" | "clearing" | "afloat" | "leaving" | "done" = "coming";
+  private stage: "welcome" | "coming" | "clearing" | "afloat" | "leaving" | "done" = "coming";
   /** When the choices can be used, and when colour starts to spread, on this clock. */
   private ready = 0;
   private paint = { from: 0, over: 1 };
@@ -34,6 +35,7 @@ export class Opening {
   private keepClear = true;
   /** Something else has the page just now, so nothing here moves on. */
   waits = false;
+  private welcome: Welcome | null = null;
 
   constructor(
     private school: School,
@@ -49,7 +51,7 @@ export class Opening {
     const turned = this.half.x !== 0 && Math.abs(this.half.x - halfWidth) > 0.3;
     this.half = { x: halfWidth, y: halfHeight };
     this.words.layout(halfWidth, halfHeight);
-    this.path = this.passing();
+    if (this.stage !== "welcome") this.path = this.passing();
     if (this.keepClear) this.school.clearing = this.clearing();
     if (turned) this.skip();
   }
@@ -89,6 +91,30 @@ export class Opening {
     ];
   }
 
+  /** From beyond the left edge, right under the welcome, and on round the pond. */
+  private past(): Point[] {
+    const { x, y } = this.half;
+    const [top, low] = [this.words.box("hello"), this.words.box("more")];
+    const lane = (top.top + low.bottom) / 2;
+    const from = { x: -x - this.school.kohaku.length * 0.75 - 0.2, y: lane - 0.5 };
+    if (x > 6) {
+      const far = { x: x * 0.69, y: lane - y * 0.28 };
+      return [
+        ...bezier([from, { x: -x * 0.5, y: lane - 0.45 }, { x: -x * 0.12, y: lane - 0.1 }, { x: x * 0.24, y: lane + 0.2 }]),
+        ...bezier([{ x: x * 0.24, y: lane + 0.2 }, { x: x * 0.48, y: lane + 0.4 }, { x: x * 0.68, y: lane + 0.25 }, far]).slice(1),
+        ...bezier([far, { x: x * 0.7, y: far.y - y * 0.34 }, { x: x * 0.5, y: -y * 0.7 }, { x: 0, y: -y * 0.72 }]).slice(1),
+        ...bezier([{ x: 0, y: -y * 0.72 }, { x: -x * 0.4, y: -y * 0.735 }, { x: -x * 0.5, y: -y * 0.62 }, { x: -x * 0.68, y: -y * 0.3 }]).slice(1),
+      ];
+    }
+    const turn = { x: -x * 0.02, y: lane + 0.1 };
+    const far = { x: x * 0.4, y: lane + y * 0.27 };
+    return [
+      ...bezier([from, { x: -x * 0.9, y: lane - 0.3 }, { x: -x * 0.4, y: lane - 0.1 }, turn]),
+      ...bezier([turn, { x: x * 0.38, y: lane + 0.3 }, { x: x * 0.46, y: lane + y * 0.13 }, far]).slice(1),
+      ...bezier([far, { x: x * 0.46, y: lane + y * 0.42 }, { x: x * 0.1, y: y * 0.7 }, { x: -x * 0.3, y: y * 0.64 }]).slice(1),
+    ];
+  }
+
   /** The Kohaku waits near the middle while the others settle around it. */
   prepare(brief: boolean) {
     this.brief = brief;
@@ -100,6 +126,24 @@ export class Opening {
     kohaku.follow({ path: this.path, speed: 0.02 });
     // Nobody else in its way, either.
     this.school.clearing = this.clearing(1.7);
+  }
+
+  /** Nobody is here yet: the pond fills slowly, and the question comes last. */
+  welcomes(welcome: Welcome, start: number) {
+    this.brief = welcome.brief;
+    this.welcome = welcome;
+    this.stage = "welcome";
+    this.path = this.past();
+    const room = this.clearing();
+    this.school.clearing = room;
+    welcome.begin(this.half, this.path, room, start);
+    this.say(this.phase);
+  }
+
+  /** Someone wants to go on: what is left of the welcome goes, and the question may come. */
+  private onward() {
+    this.welcome?.skip();
+    if (this.stage === "welcome") this.stage = "coming";
   }
 
   begin() {
@@ -136,7 +180,12 @@ export class Opening {
 
   /** Everything up at once, gently, for someone who does not want to wait. */
   skip() {
-    if (!this.arriving || this.stage !== "coming") return;
+    if (!this.arriving) return;
+    if (this.stage === "welcome") {
+      this.onward();
+      return this.surface(0.3, 0.42);
+    }
+    if (this.stage !== "coming") return;
     const share = 0.2;
     this.words.hurry(share);
     this.ready = this.clock + Math.max(this.ready - this.clock, 0) * share;
@@ -158,6 +207,7 @@ export class Opening {
   /** The answer itself goes nowhere. It only decides how the letter comes. */
   choose(choice: Choice) {
     if (this.phase !== "asking" && !this.arriving) return;
+    this.onward();
     const { words } = this;
     const box = words.box(choice);
     const x = (box.left + box.right) / 2;
@@ -183,6 +233,7 @@ export class Opening {
   /** Nobody has said how today is, but they have chosen something else: the question makes way. */
   dismiss() {
     if (this.phase === "gone") return;
+    this.onward();
     const { words } = this;
     if (this.school.kohaku.guided) this.school.kohaku.follow(null);
     if (this.phase === "resting") words.sink("again", (l) => Math.abs(l.x) * 0.1);
@@ -199,9 +250,9 @@ export class Opening {
     this.hold = hold;
   }
 
-  /** The small question at the bottom was tapped: ask again, once the koi have made room. */
+  /** Back to the first screen, whatever is going on: the question comes again once the koi have made room. */
   again() {
-    if (this.phase !== "resting" && !(this.phase === "gone" && !this.post.active)) return;
+    if (this.phase !== "resting" && this.phase !== "gone") return;
     this.look(null);
     this.words.sink("again", (l) => Math.abs(l.x) * 0.15);
     this.post.end();
@@ -220,6 +271,12 @@ export class Opening {
     const { kohaku } = this.school;
     const { words } = this;
 
+    this.welcome?.update(dt);
+    if (this.stage === "welcome" && this.welcome?.ready) {
+      this.stage = "coming";
+      if (this.brief) this.surface(0.15, 0.58);
+      else this.surface(0, 0.68);
+    }
     if (this.stage === "coming" || this.stage === "afloat") {
       // The orange comes off the Kohaku as its body passes the word, or in its own time without it.
       const { left, right } = words.colored;
@@ -229,7 +286,7 @@ export class Opening {
       words.wash = Math.min(Math.max(words.wash, due), words.wash + dt / 0.9);
       // Past the word, it eases off, so its turn stays in view.
       const turning = this.half.x > 6 ? kohaku.x > this.half.x * 0.3 : kohaku.x > this.half.x * 0.05;
-      if (kohaku.guided && turning) {
+      if (kohaku.guided && turning && !this.welcome?.brief) {
         // Once there are golden words about, it finds its own way round them.
         if (this.stage === "afloat") kohaku.follow(null);
         else kohaku.follow({ path: this.path, speed: 1.1 });
@@ -239,7 +296,7 @@ export class Opening {
       this.stage = "afloat";
       this.enter("asking");
     } else if (this.stage === "clearing") {
-      if (this.clock > 0.6 && (!this.school.crowded || this.clock > 4)) {
+      if (this.clock > 0.6 && !this.post.closing && (!this.school.crowded || this.clock > 4)) {
         this.surface(0, 0.7);
         this.stage = "coming";
       }
@@ -251,12 +308,12 @@ export class Opening {
         this.school.invite();
       }
       if (this.phase === "gone" && !this.keepClear) this.school.clearing = this.post.clearing;
-      if (this.phase === "gone" ? this.post.idle > this.post.patience : this.clock > 3) {
-        // Whoever has not answered yet finds the question where it was.
-        if (this.phase === "gone" && this.post.asked) return this.again();
+      if (this.phase === "gone") {
+        // Whoever has not answered yet finds the question where it was. Everyone else goes back when they like.
+        if (this.post.asked && this.post.idle > HOME) return this.again();
+      } else if (this.clock > 3) {
         this.stage = "done";
         words.of("again").forEach((l, i) => words.raise(l, i * 0.05));
-        if (this.phase === "gone") this.enter("resting");
       }
     }
 

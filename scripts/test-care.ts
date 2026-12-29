@@ -4,6 +4,8 @@ import { CHEERFUL, GENERAL, SUBJECTS } from "../lib/pond/subjects";
 import { nextQuote, quotesFor, showing } from "../lib/pond/letters";
 import { Mail, type Gift, type Words } from "../lib/pond/mail";
 import { inOrder } from "../lib/pond/reader";
+import { linksIn } from "../lib/pond/about";
+import { SOCIALS } from "../lib/socials";
 
 const turned = (t: string) => t.replace(/[a-z]/g, (c) => String.fromCharCode(((c.charCodeAt(0) - 84 + 26) % 26) + 97));
 let failed = 0;
@@ -71,5 +73,9 @@ is("what was read waits behind what was not", keys().join() === "own,n2,q15,q17,
 for (const k of ["n2", "q15", "q17"]) mail.reading(k);
 is("once all were read they begin again", keys().join() === "own,n1,n2,q16,q5,q15,q17" && !mail.hasRead("n1"), keys());
 is("one's own is not shown again as somebody else's", inOrder("missing", [{ ...own[0], words: words(16, "missing") }], from, mail).filter((o) => o.words.quote?.id === 16).length === 1);
+const social = (...links: string[]) => linksIn(links.map((link) => ({ name: "x", link }))).length;
+is("a social link that is empty, a bracket or not a web address is left out", social("", " ", "[LINK]", "LINK", "instagram.com/x", "http://instagram.com/x", "https://[LINK]", "https://instagram.com/[name]", "javascript:alert(1)", "mailto:x@example.com") === 0);
+is("and a real one is there", social("https://www.instagram.com/some.name", " https://www.linkedin.com/in/some-name/ ") === 2);
+is("the ones in the file are either real or empty", linksIn(SOCIALS).length === SOCIALS.filter((s) => s.link.trim()).length);
 console.log(failed ? `${failed} failed` : "all passed");
 process.exit(failed ? 1 : 0);

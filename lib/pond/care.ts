@@ -3,6 +3,8 @@
  * beyond one kind sentence, and it keeps nothing.
  */
 export const LONGEST = 200;
+/** A question for gracy may be a little longer. */
+export const LONGEST_QUESTION = 300;
 const MOST_BREAKS = 8;
 
 /** What is in the way of sending: someone's details, unkind words, or the writer may be hurting. */

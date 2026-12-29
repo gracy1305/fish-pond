@@ -7,8 +7,8 @@ export const secretKey = () => (process.env.SUPABASE_SECRET_KEY ?? "").trim();
 /** Longer than this and the pond carries on with its own koi. */
 const PATIENCE = 3000;
 
-/** Ask one of the seven functions in supabase/setup.sql. Throws if it cannot be reached. */
-export async function ask<T>(what: "leave_koi" | "next_letters" | "subject_letters" | "letters_read" | "swimming_koi" | "found_counts" | "report_letter", details: Record<string, unknown>): Promise<T> {
+/** Ask one of the nine functions in supabase/setup.sql. Throws if it cannot be reached. */
+export async function ask<T>(what: "leave_koi" | "next_letters" | "subject_letters" | "letters_read" | "swimming_koi" | "found_counts" | "report_letter" | "ask_question" | "answered_questions", details: Record<string, unknown>): Promise<T> {
   const [url, key] = [address(), secretKey()];
   if (!url || !key) throw new Error("no shared pond is set up yet");
   const reply = await fetch(`${url}/rest/v1/rpc/${what}`, {

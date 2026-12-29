@@ -136,6 +136,8 @@ export class Swimmer {
   }
 
   setBounds(halfWidth: number, halfHeight: number) {
+    // The same pond as before: whoever is just swimming in stays where it is.
+    if (this.half.x === halfWidth && this.half.y === halfHeight) return;
     this.half.x = halfWidth;
     this.half.y = halfHeight;
     this.x = clamp(this.x, -halfWidth + 1, halfWidth - 1);
@@ -249,14 +251,14 @@ export class Swimmer {
     return false;
   }
 
-  /** Something touched the water. Near koi leave, a moment after the ripple starts. */
-  startle(x: number, y: number) {
+  /** Something touched the water. Near koi leave, a moment after the ripple starts. Less than 1 only hurries them a little. */
+  startle(x: number, y: number, much = 1) {
     const midX = this.x - Math.cos(this.heading) * this.length * 0.12;
     const midY = this.y - Math.sin(this.heading) * this.length * 0.12;
     const d = Math.hypot(midX - x, midY - y);
     const reach = 4.4;
     if (d > reach) return;
-    this.frightSize = 1 - 0.55 * (d / reach);
+    this.frightSize = much * (1 - 0.55 * (d / reach));
     this.frightAt = this.time + 0.05 + d / 9;
     this.fleeX = x;
     this.fleeY = y;

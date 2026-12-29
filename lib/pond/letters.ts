@@ -21,7 +21,10 @@ export type Letters = {
   /** Make the sheet only as large as its words need. */
   fit(): void;
   open(open: boolean): void;
+  /** The way back, and to someone to talk to or a koi to leave. */
   links(shown: boolean): void;
+  /** "another one". */
+  more(shown: boolean): void;
   buds(places: BudPlace[]): void;
   /** Asked: nobody said how today is, but they chose something else to do. */
   mood(choice: Choice | "asked" | null): void;
@@ -149,8 +152,10 @@ export function lettersOn(root: HTMLElement): Letters {
       else delete root.dataset.letter;
     },
     links(shown) {
-      if (shown) root.dataset.links = "";
-      else delete root.dataset.links;
+      if (shown !== ("links" in root.dataset)) root.toggleAttribute("data-links", shown);
+    },
+    more(shown) {
+      if (shown !== ("more" in root.dataset)) root.toggleAttribute("data-more", shown);
     },
     buds(places) {
       buttons.forEach((button, i) => {

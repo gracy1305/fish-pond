@@ -20,7 +20,7 @@ import { clamp } from "./random";
 import { waterChunk } from "./water";
 
 /** Most golden words there can ever be on the page. */
-const MOST = 12;
+const MOST = 14;
 /** Specks of dust that can be on the water at once. */
 const SPECKS = 1400;
 /** How far the dark hush round the letters reaches, in font sizes. */
@@ -45,6 +45,8 @@ type Word = {
   seen: number;
   looked: number;
   melt: number;
+  /** How much of its dust it leaves then, when others go with it. */
+  much: number;
   over: boolean;
   dx: number;
   dy: number;
@@ -108,7 +110,7 @@ export class Gold {
   /** These are the golden words from now on; the first of them float. */
   take(floating: HTMLElement[], still: HTMLElement[]) {
     this.words = [...floating, ...still].map((button, i) => ({
-      button, floats: i < floating.length, x: 0, y: 0, w: 0, h: 0, ink: [], cell: [0, 0, 0, 0], as: "", seen: 0, looked: 0, melt: 0, over: false, dx: 0, dy: 0, tilt: 0, owed: 0,
+      button, floats: i < floating.length, x: 0, y: 0, w: 0, h: 0, ink: [], cell: [0, 0, 0, 0], as: "", seen: 0, looked: 0, melt: 0, much: 1, over: false, dx: 0, dy: 0, tilt: 0, owed: 0,
       own: Array.from({ length: 6 }, () => Math.random()),
     }));
     this.read();
@@ -228,10 +230,11 @@ export class Gold {
   }
 
   /** It was tapped, and comes apart. Says how long that takes, in seconds. */
-  dissolve(button: HTMLElement) {
+  dissolve(button: HTMLElement, much = 1) {
     const word = this.of(button);
     if (!word || word.seen < 0.1) return 0;
-    word.melt = 0.001;
+    if (!word.melt) word.melt = 0.001;
+    word.much = much;
     return MELTS;
   }
 
@@ -301,7 +304,7 @@ export class Gold {
         const last = w.melt;
         w.melt = Math.min(w.melt + dt / MELTS, 1);
         // The dust leaves each letter as it goes.
-        const many = (this.sparse ? 130 : 420) * (w.melt - last);
+        const many = (this.sparse ? 130 : 420) * w.much * (w.melt - last);
         for (w.owed += many; w.owed >= 1; w.owed--) {
           const a = Math.random() * Math.PI * 2;
           const push = 4 + 26 * Math.random() ** 2;

@@ -1,5 +1,6 @@
 import type { Leave } from "./leave";
 import { hurting, LONGEST, plainText, troubleIn } from "./care";
+import { askAgain, caring } from "./caring";
 import { COLORS, KINDS, NATURAL, type Koi } from "./kinds";
 import { noteSize, type Letters } from "./letters";
 import type { Left, Mail, Words } from "./mail";
@@ -16,10 +17,7 @@ const COUNT_FROM = 40;
 const FOUND = "someone will find it.";
 const FULL = "the pond is full of your kindness today.";
 const SORRY = "this one couldn’t go. thank you for writing it.";
-const ASK = {
-  details: "letters can’t carry links, numbers or ways to find someone. could you say it without?",
-  unkind: "a few of these words could hurt someone. could you say it more softly?",
-};
+const ASK = askAgain("letters");
 
 /** One question at a time: which koi, its color, who it is for, and its letter. Care: the writer may be hurting. Full: as many as can be left today. */
 type Step = "koi" | "color" | "subject" | "letter" | "quote" | "care" | "sending" | "said" | "full";
@@ -39,6 +37,8 @@ type Around = {
   /** Clear the page of the open letter, and give it back afterwards. */
   begin: () => void;
   end: () => void;
+  /** With a keyboard: back to where they were. */
+  home: () => void;
   byKeys: () => boolean;
   signal: AbortSignal;
 };
@@ -107,12 +107,7 @@ export function leavingOn(root: HTMLElement, around: Around) {
   const sendOne = make("button", "send-one", { "data-at": "quote" }, "send this one");
   const instead = make("button", "instead", { "data-at": "letter" }, "use a line from a book instead");
   const ownWords = make("button", "instead", { "data-at": "quote" }, "write your own instead");
-  const care = make(
-    "div", "care", { role: "group", "aria-label": "Someone to talk to", "data-at": "care" },
-    make("p", "", { role: "alert", tabindex: "-1" }, "this sounds really heavy. you don’t have to carry it alone, and someone kind is there to listen right now."),
-    make("a", "", { href: "https://findahelpline.com", target: "_blank", rel: "noopener noreferrer" }, "find someone to talk to"),
-    make("button", "", { click: () => write() }, "back to my letter"),
-  );
+  const care = caring({ "data-at": "care" }, "back to my letter", () => write());
   const never = make("button", "never-mind", { "data-at": "koi color subject letter quote care" }, "never mind");
   const all = [picture, before, name, after, thisOne, thisColor, row, colors, whom, count, kindly, sendNote, sendOne, instead, ownWords, care, never];
   find(".leaving").replaceChildren(...all);
@@ -268,7 +263,7 @@ export function leavingOn(root: HTMLElement, around: Around) {
   const done = () => {
     go(null);
     around.end();
-    focus(find(".leave-one"));
+    around.home();
     // The words are only taken away once they can no longer be seen.
     later(1.5, () => step === null && (found.textContent = ""));
   };
@@ -311,7 +306,7 @@ export function leavingOn(root: HTMLElement, around: Around) {
     water()?.cancel();
     go(null);
     around.end();
-    focus(find(".leave-one"));
+    around.home();
   };
 
   /** A note is read here first, and again before it is kept. */

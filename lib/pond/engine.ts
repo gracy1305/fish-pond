@@ -14,7 +14,7 @@ import {
   WebGLRenderer,
   type Texture,
 } from "three";
-import { Floating, padsIn, PIECES, plantsIn, type Ring } from "./floating";
+import { Floating, PIECES, type Ring } from "./floating";
 import { KoiView, koiStrip, overlay } from "./koi";
 import { clamp, seeded } from "./random";
 import type { Mail } from "./mail";
@@ -30,9 +30,11 @@ import { Gold } from "./gold";
 import { Own, type Yours } from "./own";
 import type { Stage } from "./play/stage";
 import { inside, SHALLOW, wider } from "./keep";
+import { Pads } from "./pads";
 import { Post } from "./post";
 import { Sheet } from "./sheet";
 import { floorFragment, floorVertex, surfaceFragment, TAP_LIFE } from "./water";
+import { Welcome } from "./welcome";
 import { Words } from "./words";
 
 export type Mode = "night" | "day";
@@ -46,7 +48,24 @@ export type PondOptions = {
   /** Where each picture lives; the preview page swaps in its own. */
   art?: (file: string) => string;
   /** The page's real text, to be drawn as part of the water. */
-  words?: { root: HTMLElement; brief: boolean; letters: Letters; mail: Mail; onPhase: (phase: Phase) => void; onYours: (yours: Yours) => void; onHas: () => void; onOwn: () => void; onCalm: (calm: boolean) => void };
+  words?: {
+    root: HTMLElement;
+    brief: boolean;
+    letters: Letters;
+    mail: Mail;
+    /** The letters of the page's own font are here, and so is whoever the shared pond could name in time. */
+    fonts: Promise<unknown>;
+    met: Promise<unknown>;
+    /** There is water to see, and nothing else yet. */
+    onWater: () => void;
+    onPhase: (phase: Phase) => void;
+    onYours: (yours: Yours) => void;
+    onHas: () => void;
+    onOwn: () => void;
+    onCalm: (calm: boolean) => void;
+  };
+  /** Time only moves by hand, for recordings. */
+  manual?: boolean;
 };
 
 export type Pond = {
@@ -80,6 +99,8 @@ export type Pond = {
   readonly half: { x: number; y: number };
   /** Without movement: this visitor's koi is simply there. */
   stay(koi: Koi): void;
+  /** Without movement: the koi and the plants fade in on the empty water. */
+  unveil(): void;
   dispose(): void;
 };
 
@@ -92,6 +113,10 @@ const STONE_SCALE = 2.06;
 const MAX_RINGS = 5;
 /** And while a little thing is open, which may be rain. */
 const PLAY_RINGS = 64;
+/** And behind a lily pad that is being moved. */
+const DRAG_RINGS = 14;
+/** A finger that has gone this far, in pixels, is moving the pad and not tapping it. */
+const DRAGS = 6;
 /** How long a finger must stay before it counts as resting, in milliseconds. */
 const HOLD = 320;
 
@@ -104,7 +129,6 @@ export async function createPond(canvas: HTMLCanvasElement, options: PondOptions
   const shortSide = Math.min(canvas.clientWidth, canvas.clientHeight);
   const small = shortSide < 600;
   const mail = options.words?.mail;
-  const fish = lineUp(roomFor(canvas.clientWidth, canvas.clientHeight).count, mail?.swimmers ?? [], mail?.next(true)?.koi);
   const pieces = PIECES;
 
   const loader = new TextureLoader();
@@ -118,16 +142,21 @@ export async function createPond(canvas: HTMLCanvasElement, options: PondOptions
     texture.anisotropy = Math.min(4, renderer.capabilities.getMaxAnisotropy());
     textures.set(name, texture);
   };
-  const cutouts = new Set([...fish.map((f) => f.art), ...pieces.map((p) => p.art)]);
-  if (options.words) for (const name of ["paper-wide", "paper-tall", "letter-folded", "petal-3", "petal-4", ...SMALL.map((s) => s.art)]) cutouts.add(name);
-  const plain = new Set(["floor", ...[...fish, ...(options.words ? SMALL : [])].map((f) => `${f.art}-shadow`)]);
-  try {
-    await Promise.all([...[...cutouts].map((n) => load(n, true)), ...[...plain].map((n) => load(n, false))]);
-  } catch (error) {
+  const all = (names: Iterable<string>, premultiply: boolean) => Promise.all([...new Set(names)].filter((n) => !textures.has(n)).map((n) => load(n, premultiply)));
+  const failed = (error: unknown) => {
     textures.forEach((t) => t.dispose());
     renderer.dispose();
-    throw error;
-  }
+    return error;
+  };
+  // The water comes first, and everything else while it is already moving.
+  const others = Promise.all([
+    all([...pieces.map((p) => p.art), ...(options.words ? ["paper-wide", "paper-tall", "letter-folded", "petal-3", ...SMALL.map((s) => s.art)] : [])], true),
+    all((options.words ? SMALL : []).map((s) => `${s.art}-shadow`), false),
+  ]);
+  others.catch(() => {});
+  await Promise.all([load("floor", false), options.words && load("petal-4", true)]).catch((error) => {
+    throw failed(error);
+  });
   const picture = (name: string) => textures.get(name) as Texture;
   let disposed = false;
   /** The other koi someone may leave come later, so they never hold up the pond. */
@@ -200,10 +229,91 @@ export async function createPond(canvas: HTMLCanvasElement, options: PondOptions
   top.renderOrder = 4;
   scene.add(bed, top);
 
-  const school = new School(fish, random);
-  const light = new Light(renderer, shared, school.koi);
+  const swimmers: School["koi"] = [];
+  const light = new Light(renderer, shared, swimmers);
   shared.uLight.value = light.web.texture;
   shared.uRipples.value = light.ripples.texture;
+  const words = options.words && new Words(options.words.root, canvas, picture("petal-4").image as HTMLImageElement, scene, shared);
+
+  /** The size of the pond on this screen, and its water. */
+  function frameWater() {
+    const width = canvas.clientWidth || 1;
+    const height = canvas.clientHeight || 1;
+    fitPixels();
+    const aspect = width / height;
+    const halfW = Math.sqrt(roomFor(width, height).area * aspect) / 2;
+    const halfH = halfW / aspect;
+    camera.left = -halfW;
+    camera.right = halfW;
+    camera.top = halfH;
+    camera.bottom = -halfH;
+    camera.updateProjectionMatrix();
+    bed.scale.set(halfW, halfH, 1);
+    top.scale.set(halfW, halfH, 1);
+    half.set(halfW, halfH);
+    light.resize(halfW, halfH, small);
+    // Cover the water with the stones; turn the picture on tall screens.
+    const tall = aspect < 1;
+    const long = tall ? halfH : halfW;
+    const short = tall ? halfW : halfH;
+    const { width: stoneW, height: stoneH } = floor.image as HTMLImageElement;
+    const shape = stoneW / stoneH;
+    const size = Math.max(long * 2, short * 2 * shape) * STONE_SCALE;
+    water.uniforms.uFloorSize.value.set(size, size / shape);
+    water.uniforms.uFloorTurn.value = tall ? 1 : 0;
+  }
+  let sharpness = 1;
+  function fitPixels() {
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2) * sharpness);
+    renderer.setSize(canvas.clientWidth || 1, canvas.clientHeight || 1, false);
+  }
+
+  // Empty water, moving from the first moment, until everyone can come.
+  let before = 0;
+  let greetedAt = -1;
+  let lastDrawn = performance.now();
+  const alone = (now: number) => {
+    const dt = clamp((now - lastDrawn) / 1000, 0, 0.1);
+    lastDrawn = now;
+    shared.uTime.value += dt;
+    shared.uWave.value += dt * (0.55 + 0.45 * day);
+    light.update(dt);
+    if (greetedAt >= 0) {
+      greetedAt += dt;
+      words?.update(dt);
+    }
+    light.draw(camera, []);
+    renderer.render(scene, camera);
+    before = requestAnimationFrame(alone);
+  };
+  frameWater();
+  light.draw(camera, []);
+  renderer.render(scene, camera);
+  if (!options.still && !options.manual) before = requestAnimationFrame(alone);
+  options.words?.onWater();
+  const greets = !!words && !options.words!.brief && !options.still;
+  const fonts = options.words?.fonts.then(() => {
+    words!.layout(half.x, half.y);
+    if (!greets) return;
+    Welcome.greet(words!);
+    greetedAt = 0;
+  });
+  await Promise.resolve(options.words?.met).catch(() => {});
+  const fish = lineUp(roomFor(canvas.clientWidth, canvas.clientHeight).count, mail?.swimmers ?? [], mail?.next(true)?.koi);
+  await Promise.all([fonts, others.then(() => Promise.all([all(fish.map((f) => f.art), true), all(fish.map((f) => `${f.art}-shadow`), false)]))]).catch((error) => {
+    cancelAnimationFrame(before);
+    throw failed(error);
+  });
+  if (!options.manual && !options.still) {
+    // One picture a frame, so the water never stops.
+    for (const texture of textures.values()) {
+      renderer.initTexture(texture);
+      await new Promise((next) => setTimeout(next, 4));
+    }
+  }
+
+  const school = new School(fish, random);
+  swimmers.push(...school.koi);
   const strip = koiStrip();
   const views = school.koi.map((swimmer, i) => {
     const { art: name, depth } = fish[i];
@@ -238,7 +348,6 @@ export async function createPond(canvas: HTMLCanvasElement, options: PondOptions
   // Now and then a drop falls, never twice in the same place or after the same time.
   const chance = seeded((options.seed ?? Math.floor(random() * 1e9)) + 41);
   let nextDrop = 3 + chance() * 5;
-  const words = options.words && new Words(options.words.root, canvas, picture("petal-4").image as HTMLImageElement, scene, shared);
   if (words) words.keep = school.keep;
   // The letters become these when someone answers.
   const shoal = words && new Shoal();
@@ -248,7 +357,13 @@ export async function createPond(canvas: HTMLCanvasElement, options: PondOptions
     scene.add(view.shade, view.body);
     return view;
   });
-  const pads = () => padsIn(half.x, half.y);
+  /** The lily pads as things that can be moved. */
+  const rafts = new Pads(floats, school, (x, y, power) => {
+    if (options.still) return;
+    if (rings.length >= DRAG_RINGS) rings.shift();
+    rings.push({ x, y, age: 0, pace: 1, drop: true, power });
+  });
+  const pads = () => rafts.spots;
   const letters = options.words?.letters;
   const envelope = new PlaneGeometry(1, 0.777);
   const letterSheet = letters && new Sheet(scene, canvas, letters.sheet, { wide: picture("paper-wide"), tall: picture("paper-tall") }, shared);
@@ -270,7 +385,7 @@ export async function createPond(canvas: HTMLCanvasElement, options: PondOptions
       ? new Post(school, letterSheet!, letters, pads, mail ?? null, turns, scene, picture, shared, square, envelope)
       : null;
   const leave = post && new Leave(school, letterSheet!, letters!, post, turns, pads, (name) => textures.get(name), scene, strip, shared, square, envelope);
-  const own = post && new Own(school, post, turns, () => plantsIn(half.x, half.y));
+  const own = post && new Own(school, post, turns, () => rafts.plants);
   if (own) own.onHas = () => options.words!.onHas();
   const gold = words && !options.still ? new Gold(options.words!.root, canvas, scene, shared, (x, y) => ripple(x, y, 1, true)) : null;
   if (leave) leave.onSettled = (koi) => own!.has(koi);
@@ -278,7 +393,7 @@ export async function createPond(canvas: HTMLCanvasElement, options: PondOptions
   let met = false;
   function greet() {
     const koi = mail?.own?.koi;
-    if (met || !own || !koi || !textures.has(koi.art) || !textures.has(`${koi.art}-shadow`) || !warm) return;
+    if (met || !own || !koi || !textures.has(koi.art) || !textures.has(`${koi.art}-shadow`) || !warm || (welcome && !welcome.done)) return;
     met = true;
     own.has(turns.settle(koi, null, 0.8));
   }
@@ -301,6 +416,7 @@ export async function createPond(canvas: HTMLCanvasElement, options: PondOptions
     // Long enough for the petals to have moved aside.
     for (let n = 0; n < 120; n++) floats.forEach((f) => f.update(1 / 30, shared.uTime.value, rings, school.keep));
   };
+  const welcome = words && !options.still ? new Welcome(school, words, floats, options.words!.brief, seeded((options.seed ?? Math.floor(random() * 1e9)) + 77)) : null;
   const opening = words && shoal && post ? new Opening(school, words, shoal, post, pads, options.still ? () => {} : options.words!.onPhase, ripple) : null;
   let moodGoal = 0;
   let frame = 0;
@@ -316,7 +432,6 @@ export async function createPond(canvas: HTMLCanvasElement, options: PondOptions
   let covered = false;
 
   // If frames keep arriving late, draw slightly less sharply rather than less smoothly.
-  let sharpness = 1;
   let typical = 1 / 60;
   let settled = 0;
   function keepPace(seconds: number) {
@@ -346,12 +461,10 @@ export async function createPond(canvas: HTMLCanvasElement, options: PondOptions
     fitPixels();
   }
 
-  function fitPixels() {
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2) * sharpness);
-    renderer.setSize(canvas.clientWidth || 1, canvas.clientHeight || 1, false);
-  }
-
+  /** Everything has its place, so it may be seen. Until then there is only water. */
+  let placed = false;
   function draw() {
+    if (!placed) return;
     views.forEach((v) => v.sync());
     if (shoal) smallViews.forEach((v) => (shoal.out ? v.sync() : v.hide()));
     leave?.draw();
@@ -360,23 +473,14 @@ export async function createPond(canvas: HTMLCanvasElement, options: PondOptions
     if (own) options.words!.onYours(own.yours);
   }
 
+  let size = "";
   function resize() {
-    const width = canvas.clientWidth || 1;
-    const height = canvas.clientHeight || 1;
-    fitPixels();
-    const aspect = width / height;
-    const halfW = Math.sqrt(roomFor(width, height).area * aspect) / 2;
-    const halfH = halfW / aspect;
-    camera.left = -halfW;
-    camera.right = halfW;
-    camera.top = halfH;
-    camera.bottom = -halfH;
-    camera.updateProjectionMatrix();
-    bed.scale.set(halfW, halfH, 1);
-    top.scale.set(halfW, halfH, 1);
-    half.set(halfW, halfH);
+    const now = `${canvas.clientWidth} ${canvas.clientHeight} ${window.devicePixelRatio}`;
+    if (now === size) return;
+    size = now;
+    frameWater();
+    const { x: halfW, y: halfH } = half;
     school.setBounds(halfW, halfH);
-    light.resize(halfW, halfH, small);
     if (shoal) shoal.scale = clamp(halfW / 5.3, 0.8, 1);
     post?.resize(halfW, halfH);
     leave?.resize(halfW, halfH);
@@ -389,15 +493,7 @@ export async function createPond(canvas: HTMLCanvasElement, options: PondOptions
       f.place(halfW, halfH);
       f.update(0, shared.uTime.value, rings);
     });
-    // Cover the water with the stones; turn the picture on tall screens.
-    const tall = aspect < 1;
-    const long = tall ? halfH : halfW;
-    const short = tall ? halfW : halfH;
-    const { width: stoneW, height: stoneH } = floor.image as HTMLImageElement;
-    const shape = stoneW / stoneH;
-    const size = Math.max(long * 2, short * 2 * shape) * STONE_SCALE;
-    water.uniforms.uFloorSize.value.set(size, size / shape);
-    water.uniforms.uFloorTurn.value = tall ? 1 : 0;
+    rafts.resize(halfW, halfH);
     if (!running) draw();
   }
 
@@ -435,6 +531,11 @@ export async function createPond(canvas: HTMLCanvasElement, options: PondOptions
       // The first time, the question comes up on its own.
       const now = !playing && !leave?.active && !post?.active && !post?.folding && (calm || !opening?.arriving);
       if (now !== calm) options.words?.onCalm((calm = now));
+    }
+    if (warm) {
+      // The water round the question is only for koi; a letter or a koi being chosen needs all of its own.
+      rafts.update(dt, school.keep.texts, post?.active || leave?.active ? school.clearing : null);
+      if (!met && welcome?.done) greet();
     }
     for (const item of floats) item.update(dt, shared.uTime.value, rings, school.keep, post?.hold);
   }
@@ -565,19 +666,69 @@ export async function createPond(canvas: HTMLCanvasElement, options: PondOptions
   const depart = () => {
     school.visitor = null;
   };
+  /** What lies under the finger, before it is clear whether it will be moved. */
+  let under: { item: Floating; at: { x: number; y: number } } | null = null;
+  /** The pad has just been let go, so the click that follows is not a tap. */
+  let dragged = false;
+  const free = () => (!opening?.arriving || welcome?.done) && !leave?.active && !playing && !covered && veil === 1;
+  const hold = (e: PointerEvent) => {
+    const at = share(e);
+    return inPond(at.x, at.y);
+  };
+  const letGo = () => {
+    under = null;
+    canvas.style.cursor = "";
+    if (!rafts.holding) return false;
+    rafts.release();
+    dragged = true;
+    window.setTimeout(() => (dragged = false), 60);
+    settleStill();
+    return true;
+  };
+  const settleStill = () => {
+    if (!options.still) return;
+    rafts.settle(school.keep.texts, null);
+    floats.forEach((f) => f.update(0, shared.uTime.value, rings, school.keep));
+    draw();
+  };
+  /** Says whether this movement belongs to a lily pad. */
+  const drag = (e: PointerEvent) => {
+    if (press?.id === e.pointerId && under && !rafts.holding && Math.hypot(e.clientX - press.x, e.clientY - press.y) > DRAGS) {
+      clearTimeout(press.timer);
+      depart();
+      rafts.grab(under.item, under.at);
+      canvas.setPointerCapture?.(e.pointerId);
+    }
+    if (press?.id === e.pointerId && rafts.holding) {
+      canvas.style.cursor = "grabbing";
+      rafts.move(hold(e));
+      settleStill();
+      return true;
+    }
+    if (e.pointerType === "mouse" && !press) canvas.style.cursor = free() && rafts.at(hold(e)) ? "grab" : "";
+    return false;
+  };
   const onDown = (e: PointerEvent) => {
     if (!e.isPrimary || e.button !== 0) return;
+    const at = hold(e);
+    const item = free() ? rafts.at(at) : null;
+    under = item && { item, at };
     if (press) clearTimeout(press.timer);
     const timer = e.pointerType === "mouse" ? 0 : window.setTimeout(() => visit(e), HOLD);
     press = { id: e.pointerId, x: e.clientX, y: e.clientY, since: e.timeStamp, timer };
   };
   const onMove = (e: PointerEvent) => {
+    if (drag(e) || options.still) return;
     if (e.pointerType === "mouse") return visit(e);
     if (press?.id === e.pointerId && e.timeStamp - press.since > HOLD) visit(e);
   };
   const onUp = (e: PointerEvent) => {
     if (press?.id !== e.pointerId) return;
     clearTimeout(press.timer);
+    if (letGo()) {
+      press = null;
+      return depart();
+    }
     const quick = e.pointerType === "mouse" || e.timeStamp - press.since < HOLD;
     if (quick && Math.hypot(e.clientX - press.x, e.clientY - press.y) < 12) {
       const at = share(e);
@@ -586,14 +737,18 @@ export async function createPond(canvas: HTMLCanvasElement, options: PondOptions
     press = null;
     if (e.pointerType !== "mouse") depart();
   };
-  const onCancel = () => {
+  const onCancel = (e: PointerEvent) => {
+    // The mouse may run ahead of the pad it is moving, out over a word.
+    if (e.type === "pointerleave" && rafts.holding) return;
+    letGo();
     if (press) clearTimeout(press.timer);
     press = null;
     depart();
   };
   const listeners = new AbortController();
   const { signal } = listeners;
-  if (!options.still) {
+  canvas.addEventListener("click", (e) => dragged && e.stopPropagation(), { signal });
+  {
     canvas.addEventListener("pointerdown", onDown, { signal });
     canvas.addEventListener("pointermove", onMove, { signal });
     canvas.addEventListener("pointerup", onUp, { signal });
@@ -605,10 +760,12 @@ export async function createPond(canvas: HTMLCanvasElement, options: PondOptions
   const observer = new ResizeObserver(resize);
   observer.observe(canvas);
   resize();
-  // Begin mid-swim, so nobody sees the koi wake up.
-  opening?.prepare(options.words!.brief);
-  // With words to come, they first settle around the empty middle.
-  for (let i = 0; i < (opening ? 1500 : 480); i++) tick(STEP);
+  if (!welcome) {
+    // Begin mid-swim, so nobody sees the koi wake up.
+    opening?.prepare(options.words!.brief);
+    // With words to come, they first settle around the empty middle.
+    for (let i = 0; i < (opening ? 1500 : 480); i++) tick(STEP);
+  }
   warm = true;
   // Ready before they are needed, so nothing stutters when someone answers.
   renderer.compile(scene, camera);
@@ -628,9 +785,37 @@ export async function createPond(canvas: HTMLCanvasElement, options: PondOptions
     if (mine) leave.onWant(mine);
     void rest().catch(() => {});
   }
-  opening?.begin();
+  if (opening && welcome) opening.welcomes(welcome, Math.max(greetedAt, 0));
+  else opening?.begin();
+  placed = true;
+  cancelAnimationFrame(before);
+
+  /** Without movement, how much there is to see of everything but the water. */
+  let veil = 1;
+  const show = (much: number) => {
+    veil = much;
+    school.koi.forEach((k) => (k.shown = much));
+    floats.forEach((f) => {
+      f.veil = much;
+      f.update(0, shared.uTime.value, rings, school.keep);
+    });
+    draw();
+  };
+  if (options.still && opening) show(0);
 
   return {
+    unveil() {
+      if (veil === 1) return;
+      const from = performance.now();
+      const step = (now: number) => {
+        if (disposed) return;
+        const u = clamp((now - from) / 1300, 0, 1);
+        show(u * u * (3 - 2 * u));
+        if (u < 1) requestAnimationFrame(step);
+      };
+      step(from);
+      requestAnimationFrame(step);
+    },
     setMood(mood) {
       moodGoal = mood;
       if (!options.still) return;
@@ -673,7 +858,7 @@ export async function createPond(canvas: HTMLCanvasElement, options: PondOptions
     gold,
     half,
     stage,
-    plants: () => plantsIn(half.x, half.y).map(({ x, y, reach }) => ({ x: (x / half.x + 1) / 2, y: (1 - y / half.y) / 2, wide: reach / half.x / 2, tall: reach / half.y / 2 })),
+    plants: () => rafts.plants.map(({ x, y, reach }) => ({ x: (x / half.x + 1) / 2, y: (1 - y / half.y) / 2, wide: reach / half.x / 2, tall: reach / half.y / 2 })),
     cover(on) {
       covered = on;
       if (words) words.hidden = on;
@@ -689,6 +874,7 @@ export async function createPond(canvas: HTMLCanvasElement, options: PondOptions
       if (mail) mail.onNews = () => {};
       running = false;
       cancelAnimationFrame(frame);
+      cancelAnimationFrame(before);
       if (press) clearTimeout(press.timer);
       listeners.abort();
       observer.disconnect();

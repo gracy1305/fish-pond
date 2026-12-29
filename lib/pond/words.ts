@@ -9,7 +9,6 @@ import {
   PlaneGeometry,
   Scene,
   ShaderMaterial,
-  Vector2,
   type IUniform,
 } from "three";
 import { overlay, shading } from "./koi";
@@ -17,8 +16,10 @@ import { Shy, type Keep } from "./keep";
 import { clamp } from "./random";
 import { waterChunk } from "./water";
 
-export type Line = "question" | "heavy" | "okay" | "good" | "again";
-export const LINES: Line[] = ["question", "heavy", "okay", "good", "again"];
+export type Line = "question" | "heavy" | "okay" | "good" | "again" | "hello" | "more";
+export const LINES: Line[] = ["question", "heavy", "okay", "good", "again", "hello", "more"];
+/** The welcome, the first time someone comes. */
+export const HELLO = ["hello", "more"] as const;
 export const CHOICES = ["heavy", "okay", "good"] as const;
 export type Choice = (typeof CHOICES)[number];
 
@@ -53,14 +54,19 @@ export type Letter = {
   down: number;
   /** Softens where it is instead of sinking, to become something else. */
   melts: boolean;
+  /** Carried off by whoever swims past: how far, and which way. */
+  trailX: number;
+  trailY: number;
 };
 
 export type Box = { left: number; right: number; top: number; bottom: number };
 
-const MOST = 48;
+const MOST = 96;
 const RISE = 0.95;
 const FALL = 1.5;
 const MELT = 0.75;
+/** A letter caught in a wake takes its time. */
+const TRAIL = 1.15;
 /** How long the petal stays on the water after the letters have gone. */
 const DRIFT = 15;
 /** Clear space around each letter in the picture, for blur, in font sizes. */
@@ -85,10 +91,12 @@ export class Words {
   private cell = new InstancedBufferAttribute(new Float32Array(MOST * 4), 4);
   private ink = new InstancedBufferAttribute(new Float32Array(MOST * 4), 4);
   private state = new InstancedBufferAttribute(new Float32Array(MOST * 4), 4);
+  /** The two ends of the coloured word on its line, and how far its colour has come. */
+  private span = new InstancedBufferAttribute(new Float32Array(MOST * 3), 3);
+  private spans = new Map<Line, { left: number; right: number }>();
+  private washed = 0;
   private meshes: Mesh[];
   private art: IUniform = { value: null };
-  private washed: IUniform = { value: 0 };
-  private span: IUniform = { value: new Vector2(0, 1) };
   private away = { x: 0, y: 0, since: Infinity };
   private glow = new Map<Line, number>();
   private boxes = new Map<Line, Box>();
@@ -109,7 +117,8 @@ export class Words {
     this.geometry.setAttribute("aCell", this.cell);
     this.geometry.setAttribute("aInk", this.ink);
     this.geometry.setAttribute("aState", this.state);
-    const uniforms = { ...shared, uWords: this.art, uWash: this.washed, uSpan: this.span };
+    this.geometry.setAttribute("aSpan", this.span);
+    const uniforms = { ...shared, uWords: this.art };
     const make = (blend: typeof overlay | typeof shading, shadow: boolean) =>
       new Mesh(this.geometry, new ShaderMaterial({ ...blend, uniforms, vertexShader: vertex(shadow), fragmentShader: fragment(shadow) }));
     this.meshes = [make(shading, true), make(overlay, false)];
@@ -138,7 +147,7 @@ export class Words {
       const parent = text.parentElement as HTMLElement;
       const style = getComputedStyle(parent);
       const em = parseFloat(style.fontSize);
-      const kind = line !== "question" ? IVORY : parent.matches(".petal") ? PETAL : parent.matches("em") ? WASHED : IVORY;
+      const kind = line !== "question" && line !== "hello" ? IVORY : parent.matches(".petal") ? PETAL : parent.matches("em") ? WASHED : IVORY;
       const range = document.createRange();
       [...text.data].forEach((char, i) => {
         if (!char.trim()) return;
@@ -212,14 +221,18 @@ export class Words {
       up: before[i]?.up ?? Infinity,
       down: before[i]?.down ?? Infinity,
       melts: before[i]?.melts ?? false,
+      trailX: before[i]?.trailX ?? 0,
+      trailY: before[i]?.trailY ?? 0,
     }));
     this.letters.forEach((l, i) => {
       this.spot.setXYZW(i, l.x, l.y, l.width, l.height);
       this.cell.setXYZW(i, ...l.cell);
     });
-    const colored = this.letters.filter((l) => l.kind === WASHED);
     const edge = (l: Letter, side: number) => l.x + side * (l.width / 2 - l.em * PAD);
-    if (colored.length) (this.span.value as Vector2).set(edge(colored[0], -1), edge(colored[colored.length - 1], 1));
+    for (const line of LINES) {
+      const colored = this.letters.filter((l) => l.kind === WASHED && l.line === line);
+      if (colored.length) this.spans.set(line, { left: edge(colored[0], -1), right: edge(colored[colored.length - 1], 1) });
+    }
     this.spot.needsUpdate = this.cell.needsUpdate = true;
     this.geometry.instanceCount = this.letters.length;
     this.write();
@@ -240,6 +253,17 @@ export class Words {
     letter.fromX = fromX;
     letter.fromY = fromY;
     letter.melts = false;
+    letter.trailX = letter.trailY = 0;
+  }
+
+  /** Somebody swims past just now: this letter softens and goes along for a little way. */
+  trail(letter: Letter, x: number, y: number) {
+    if (letter.down < Infinity) return;
+    if (letter.up > this.time) letter.up = Infinity;
+    letter.down = this.time;
+    letter.melts = true;
+    letter.trailX = x;
+    letter.trailY = y;
   }
 
   /** Whatever has not started to come up yet does so sooner; 0 means now. */
@@ -251,17 +275,16 @@ export class Words {
 
   /** 0 all ivory, 1 the Kohaku's colour all the way across "today?". */
   set wash(share: number) {
-    this.washed.value = share;
+    this.washed = share;
   }
 
   get wash() {
-    return this.washed.value as number;
+    return this.washed;
   }
 
   /** The two ends of the coloured word. */
   get colored() {
-    const { x, y } = this.span.value as Vector2;
-    return { left: x, right: y };
+    return this.spans.get("question") ?? { left: 0, right: 1 };
   }
 
   /** What a letter is made of once it is afloat, each part from 0 to 1. */
@@ -326,7 +349,8 @@ export class Words {
       const gone = this.time - l.down;
       const petal = l.kind === PETAL;
       const drifts = petal && l.melts;
-      const down = drifts ? ease((gone - DRIFT + 4) / 4) : ease(gone / (l.melts ? MELT : FALL));
+      const caught = l.trailX !== 0 || l.trailY !== 0;
+      const down = drifts ? ease((gone - DRIFT + 4) / 4) : ease(gone / (caught ? TRAIL : l.melts ? MELT : FALL));
       let level = up * (1 - down);
       any ||= level > 0;
       level *= this.seen;
@@ -336,8 +360,12 @@ export class Words {
       const carried = 0.2 * t + 0.9 * (1 - Math.exp(-t / 1.6));
       // The petal comes to rest from above, turning a little; the letters come from below.
       const turn = petal ? 1.1 * below * (1 - ease((this.time - l.up) / RISE - 0.1)) - 0.16 * carried : 0;
-      this.ink.setXYZW(i, l.kind, l.em, turn, 0);
-      let away = { x: this.away.x * carried, y: this.away.y * carried };
+      // Pulled along quickly at first, and less and less.
+      const pulled = caught && gone > 0 ? 1 - Math.exp(-gone / 0.75) : 0;
+      this.ink.setXYZW(i, l.kind, l.em, turn + 0.5 * l.trailY * pulled, 0);
+      const span = this.spans.get(l.line);
+      this.span.setXYZ(i, span?.left ?? 0, span?.right ?? 1, l.line === "question" ? this.washed : 1);
+      let away = caught ? { x: l.trailX * pulled, y: l.trailY * pulled } : { x: this.away.x * carried, y: this.away.y * carried };
       if (drifts && t > 0 && down < 1 && this.keep) {
         const at = this.shy.from({ x: l.x + away.x, y: l.y + away.y }, l.em * 0.25, this.keep, null, this.step);
         away = { x: at.x - l.x, y: at.y - l.y };
@@ -351,7 +379,7 @@ export class Words {
         this.glow.get(l.line) ?? 0,
       );
     });
-    this.state.needsUpdate = this.ink.needsUpdate = true;
+    this.state.needsUpdate = this.ink.needsUpdate = this.span.needsUpdate = true;
     for (const mesh of this.meshes) mesh.visible = any;
   }
 
@@ -369,12 +397,12 @@ const vertex = (shadow: boolean) => /* glsl */ `
   attribute vec4 aCell;  // left, bottom, width, height in the picture
   attribute vec4 aInk;   // kind, font size, turn
   attribute vec4 aState; // 0 deep to 1 afloat, offset x, offset y, being looked at
+  attribute vec3 aSpan;  // the coloured word from here, to here, and how far its colour has come
   varying vec2 vUv;
   varying vec4 vCell, vState;
   varying vec2 vSize, vInk; // kind, font size
   varying vec3 vRest;       // where it rests, and how far across the coloured word
-  uniform vec2 uSpan;
-  uniform float uWash;
+  varying float vWash;
   ${waterChunk}
   void main() {
     if (aState.x < 0.002) {
@@ -386,7 +414,8 @@ const vertex = (shadow: boolean) => /* glsl */ `
     vec2 trim = 1.0 - 2.0 * ${PAD - 0.17} * em * smoothstep(0.86, 0.97, aState.x) / aSpot.zw;
     vInk = aInk.xy;
     vec2 rest = aSpot.xy + position.xy * trim * aSpot.zw;
-    vRest = vec3(rest, (rest.x - uSpan.x) / (uSpan.y - uSpan.x));
+    vWash = aSpan.z;
+    vRest = vec3(rest, (rest.x - aSpan.x) / (aSpan.y - aSpan.x));
     vUv = (uv - 0.5) * trim + 0.5;
     vCell = aCell;
     vState = aState;
@@ -411,7 +440,8 @@ const fragment = (shadow: boolean) => /* glsl */ `
   varying vec2 vSize, vInk; // kind, font size
   varying vec3 vRest;       // where it rests, and how far across the coloured word
   uniform sampler2D uWords;
-  uniform float uDay, uWash;
+  uniform float uDay;
+  varying float vWash;
   vec4 ink(vec2 at) {
     vec2 rim = min(at, 1.0 - at);
     return texture2D(uWords, vCell.xy + clamp(at, 0.0, 1.0) * vCell.zw) * step(0.0, min(rim.x, rim.y));
@@ -453,7 +483,7 @@ const fragment = (shadow: boolean) => /* glsl */ `
       // Colour spreads through the word the way paint does in water: uneven, richest at its edge.
       vec2 q = vRest.xy / em;
       float uneven = sin(q.x * 5.1 + sin(q.y * 6.3) * 1.4) * sin(q.y * 7.7 - q.x * 2.9) + 0.5 * sin(q.x * 13.0 + q.y * 11.0);
-      float m = smoothstep(0.0, 0.34, uWash * 1.66 - vRest.z - 0.12 - 0.09 * uneven);
+      float m = smoothstep(0.0, 0.34, vWash * 1.66 - vRest.z - 0.12 - 0.09 * uneven);
       vec3 paint = ${rgb(KOHAKU[0][1])};
       color = mix(color, mix(paint, kohaku(vRest.z), smoothstep(0.35, 1.0, m)), m);
       float edge = 4.0 * m * (1.0 - m);
