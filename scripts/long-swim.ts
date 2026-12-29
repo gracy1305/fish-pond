@@ -29,6 +29,7 @@ const screens = [
   { name: "huge", width: 2560, height: 1300 },
   { name: "tablet", width: 1024, height: 768 },
   { name: "phone", width: 390, height: 844 },
+  { name: "small-phone", width: 360, height: 640 },
 ].filter((s) => !only || only.startsWith("-") || s.name === only);
 const visits = ["alone", "visited"] as const;
 
@@ -52,7 +53,7 @@ for (const { name, width, height } of screens) {
       turns.welcome(KOI, true);
       if (written) {
         const u = (2 * halfW) / width;
-        const texts = FIRST[name].map(([x, y, w, h]) => ({ x: (x + w / 2) * u - halfW, y: halfH - (y + h / 2) * u, halfWidth: (w / 2) * u, halfHeight: (h / 2) * u, seen: true }));
+        const texts = FIRST[name].map(([x, y, w, h], i) => ({ x: (x + w / 2) * u - halfW, y: halfH - (y + h / 2) * u, halfWidth: (w / 2) * u, halfHeight: (h / 2) * u, seen: true, alone: name.endsWith("phone") && i >= 6 }));
         school.keep.set(texts, { x: halfW, y: halfH });
       }
       const chance = seeded(seed + 999);
@@ -101,8 +102,8 @@ for (const { name, width, height } of screens) {
           y: k.y - Math.sin(k.heading) * k.length * 0.15,
         }));
         for (const [n, k] of school.koi.entries()) {
-          if (k.dive > 0.5) total.dived++;
-          else if (k.sunk < 0.5 && school.keep.texts.some((w) => k.over(w, -0.1))) total.onWords++;
+          if (k.dive > 0.6) total.dived++;
+          else if (k.sunk < 0.5 && school.keep.texts.some((w) => k.dive < (w.alone ? 0.3 : 0.5) && k.over(w, -0.1))) total.onWords++;
           // Out of sight under a pad, it is nowhere in particular.
           if (k.sunk > 0.6) {
             anchors[n] = { x: k.x, y: k.y, since: t };

@@ -1076,7 +1076,7 @@ body {
   transition: opacity 0.5s ease, visibility 0s 0.5s;
 }
 
-.pond[data-calm]:not([data-leave], [data-letter="open"]) .thing[data-out] {
+.pond[data-calm]:not([data-leave], [data-letter="open"]) .thing[data-out]:not([data-away]) {
   visibility: visible;
   opacity: 1;
   pointer-events: auto;
@@ -1533,8 +1533,8 @@ body {
 
 @media (max-width: 599px), (max-height: 599px) {
   .things {
-    --drift-x: 8;
-    --drift-y: 8;
+    --drift-x: 5;
+    --drift-y: 3;
   }
 }
 
@@ -1545,6 +1545,15 @@ body {
   font-size: clamp(29px, 2.5vw, 39px);
   white-space: nowrap;
   transform: translate(-50%, -50%);
+}
+
+/* All six fit on a phone. golden.ts makes them smaller still where it has to, never below 17px. */
+@media (max-width: 599px), (max-height: 599px) {
+  .words .thing {
+    min-height: 44px;
+    padding: 0 7px;
+    font-size: var(--thing, 22px);
+  }
 }
 
 .words :is(.golden, .links a, .links button, .thing, .find-mine):focus-visible {

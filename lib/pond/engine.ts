@@ -29,7 +29,7 @@ import { KINDS, NATURAL, type Koi } from "./kinds";
 import { Gold } from "./gold";
 import { Own, type Yours } from "./own";
 import type { Stage } from "./play/stage";
-import { inside, wider } from "./keep";
+import { inside, SHALLOW, wider } from "./keep";
 import { Post } from "./post";
 import { Sheet } from "./sheet";
 import { floorFragment, floorVertex, surfaceFragment, TAP_LIFE } from "./water";
@@ -83,7 +83,7 @@ export type Pond = {
   dispose(): void;
 };
 
-export type PageText = { left: number; right: number; top: number; bottom: number; seen: boolean };
+export type PageText = { left: number; right: number; top: number; bottom: number; seen: boolean; alone?: boolean };
 
 const STEP = 1 / 60;
 /** 1 would just cover the water; larger makes the stones larger. */
@@ -290,11 +290,14 @@ export async function createPond(canvas: HTMLCanvasElement, options: PondOptions
   let kind: string | null = null;
   const keepClear = () => {
     school.keep.set(
-      texts.map(({ left, right, top, bottom, seen }) => ({ x: (left + right - 1) * half.x, y: (1 - top - bottom) * half.y, halfWidth: (right - left) * half.x, halfHeight: (bottom - top) * half.y, seen })),
+      texts.map(({ left, right, top, bottom, seen, alone }) => ({ x: (left + right - 1) * half.x, y: (1 - top - bottom) * half.y, halfWidth: (right - left) * half.x, halfHeight: (bottom - top) * half.y, seen, alone })),
       half,
     );
     if (!options.still) return;
-    school.koi.forEach((k, i) => (k.dive = school.fish[i].art === kind || school.keep.texts.some((t) => k.over(t, 0.05)) ? 1 : 0));
+    school.koi.forEach((k, i) => {
+      const above = school.keep.texts.filter((t) => k.over(t, 0.05));
+      k.dive = school.fish[i].art === kind || above.some((t) => !t.alone) ? 1 : above.length ? SHALLOW : 0;
+    });
     // Long enough for the petals to have moved aside.
     for (let n = 0; n < 120; n++) floats.forEach((f) => f.update(1 / 30, shared.uTime.value, rings, school.keep));
   };

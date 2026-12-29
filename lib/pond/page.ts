@@ -337,13 +337,16 @@ export async function openPage(root: HTMLElement, options: PageOptions = {}) {
   let moves = 0;
   const settle = () => {
     const low = root.dataset.mood !== undefined;
-    if (low === root.hasAttribute("data-low")) return void (clearTimeout(moves), mainLinks.removeAttribute("data-away"));
+    if (low === root.hasAttribute("data-low")) return void (clearTimeout(moves), mainLinks.removeAttribute("data-away"), golden.leave(false));
     if (mainLinks.hasAttribute("data-away")) return;
     // Nothing on this page jumps: they fade here, and come back there.
     mainLinks.dataset.away = "";
+    golden.leave(true);
     moves = later(0.55, () => {
       root.toggleAttribute("data-low", root.dataset.mood !== undefined);
+      golden.low(root.hasAttribute("data-low"));
       mainLinks.removeAttribute("data-away");
+      golden.leave(false);
     });
   };
 
@@ -368,11 +371,20 @@ export async function openPage(root: HTMLElement, options: PageOptions = {}) {
     const again = box(".again");
     const middle = (below.left + below.right) / 2;
     const wide = Math.max(below.right - below.left, Math.min(page.width, 640)) / 2;
-    const texts = [block, { left: middle - wide, right: middle + wide, top: Math.min(below.top, again.top), bottom: page.height }];
+    const foot = { left: middle - wide, right: middle + wide, top: Math.min(below.top, again.top), bottom: page.height };
     // "find my koi" may come at any time; and the small switch while testing.
-    texts.push({ left: 0, right: 190, top: 0, bottom: 62 });
-    if (toggle) texts.push({ left: page.width - 104, right: page.width, top: page.height - 72, bottom: page.height });
-    golden.place(pond.plants(), texts);
+    const both = [{ left: 0, right: 190, top: 0, bottom: 62 }];
+    if (toggle) both.push({ left: page.width - 104, right: page.width, top: page.height - 72, bottom: page.height });
+    // Phones have less to spare: only what is really there, at each of the two times.
+    const mineAt = findMine.getBoundingClientRect();
+    const own = { left: 0, right: mineAt.right - page.left, top: 0, bottom: mineAt.bottom - page.top };
+    // Once answered, "another one" and the like may be above the links, and their own koi comes to the middle.
+    const more = [...root.querySelectorAll<HTMLElement>(".links > :is(.another, .help)")];
+    more.forEach((e) => (e.style.display = "inline-flex"));
+    const links = box(".links > *");
+    more.forEach((e) => (e.style.display = ""));
+    const center = { left: page.width / 2 - 66, right: page.width / 2 + 66, top: page.height * 0.47 - 34, bottom: page.height * 0.47 + 74 };
+    golden.place(pond.plants(), { any: [block, foot, ...both], asked: [block, own], low: [{ ...foot, top: Math.min(foot.top, links.top) }, own, center] });
     pond.gold?.read();
   };
   /** A golden word comes apart first, and then what it stands for opens. */
@@ -548,7 +560,7 @@ export async function openPage(root: HTMLElement, options: PageOptions = {}) {
       if (leave || play || paper) return false;
       if (main.includes(button)) return !mainLinks.hasAttribute("data-away");
       if (letter === "open") return false;
-      return button === findMine ? root.hasAttribute("data-mine") : root.hasAttribute("data-calm") && button.hasAttribute("data-out");
+      return button === findMine ? root.hasAttribute("data-mine") : root.hasAttribute("data-calm") && button.hasAttribute("data-out") && !button.hasAttribute("data-away");
     };
     gold.take(golden.buttons, [...main, findMine]);
     root.dataset.gold = "";

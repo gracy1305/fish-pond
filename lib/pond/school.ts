@@ -1,6 +1,6 @@
 import { NATURAL, type Koi } from "./kinds";
 import { clamp, type Random } from "./random";
-import { inside, Keep, type Clearing } from "./keep";
+import { inside, Keep, SHALLOW, type Clearing } from "./keep";
 import { Swimmer, type Company, type Nature, type Visitor } from "./swim";
 
 /** Two koi that share a picture swim as mirror images. The markings themselves are never changed. */
@@ -37,7 +37,8 @@ export function roomFor(width: number, height: number) {
   const short = Math.min(width, height);
   const shape = Math.max(width, height) / short;
   const area = 160 + 48 * clamp((pixels - 1.4e6) / 1.8e6, 0, 1);
-  const count = short < 600 ? 7 : pixels >= 1.9e6 ? 12 : shape < 1.5 && pixels < 1.2e6 ? 9 : 10;
+  // On phones the words take more of the water, so there are fewer: open water matters more.
+  const count = short < 600 ? (pixels < 2.4e5 ? 5 : 6) : pixels >= 1.9e6 ? 12 : shape < 1.5 && pixels < 1.2e6 ? 9 : 10;
   return { area, count };
 }
 
@@ -182,7 +183,8 @@ export class School {
   tempo = 1;
 
   private look = 0;
-  private under = new Set<Swimmer>();
+  /** Koi passing under words, and how deep. */
+  private under = new Map<Swimmer, number>();
 
   update(dt: number) {
     for (const k of this.koi) if (!k.ridden) k.update(k.guided ? dt : dt * this.tempo, this.company);
@@ -190,17 +192,20 @@ export class School {
     if (this.look <= 0) {
       // They swim round words. Should one still come too close, it goes deep until it is past.
       this.look = 0.12;
+      // On a phone even koi on their way to a lily pad have no way round all the words.
+      const phone = this.keep.texts.some((t) => t.alone);
       for (const k of this.koi) {
         const by = this.under.has(k) ? 0.16 : 0.1;
         // Going deep takes a moment, so it looks where it will be by then.
         const [x, y] = [k.velocityX, k.velocityY];
-        if (!k.guided && !k.ridden && this.keep.texts.some((t) => t.seen && (k.over(t, by) || k.over({ ...t, x: t.x - x, y: t.y - y }, by)))) this.under.add(k);
+        const above = (k.guided && !phone) || k.ridden ? [] : this.keep.texts.filter((t) => t.seen && (k.over(t, t.alone ? 0.2 : by) || k.over({ ...t, x: t.x - x, y: t.y - y }, by) || (t.alone && k.over({ ...t, x: t.x - x / 2, y: t.y - y / 2 }, by))));
+        if (above.length) this.under.set(k, above.every((t) => t.alone) ? SHALLOW : 1);
         else this.under.delete(k);
       }
     }
     this.koi.forEach((k, i) => {
-      const down = this.under.has(k) || (k !== this.away.but && this.away.kinds.includes(this.fish[i].art));
-      k.dive = clamp(k.dive + (down ? dt / 0.6 : -dt / 1.6), 0, 1);
+      const to = k !== this.away.but && this.away.kinds.includes(this.fish[i].art) ? 1 : (this.under.get(k) ?? 0);
+      k.dive = k.dive < to ? Math.min(k.dive + dt / 0.6, to) : Math.max(k.dive - dt / 1.6, to);
     });
   }
 }

@@ -2,9 +2,19 @@ import { clamp } from "./random";
 import type { Point } from "./way";
 
 /** A patch of water to leave free. */
-export type Clearing = { x: number; y: number; halfWidth: number; halfHeight: number };
+export type Clearing = {
+  x: number;
+  y: number;
+  halfWidth: number;
+  halfHeight: number;
+  /** A small word standing alone, as on phones: koi may slip under it, just a little deeper. */
+  alone?: boolean;
+};
 /** One word, link or arrow; seen once it is really on the screen. */
 export type Text = Clearing & { seen: boolean };
+
+/** How deep a koi goes to pass under a small word that stands alone: dimmer, but still there to see. */
+export const SHALLOW = 0.4;
 
 /** How far inside the clearing a point is; 0 outside it. */
 export const inside = (c: Clearing, x: number, y: number) =>
@@ -24,6 +34,8 @@ export class Keep {
     this.texts = texts;
     this.half = half;
     this.room = texts.map((t) => {
+      // Six of these with a wide berth would leave no open water on a phone.
+      if (t.alone) return wider(t, 0.05);
       let [left, right, low, high] = [t.x - t.halfWidth - 0.25, t.x + t.halfWidth + 0.25, t.y - t.halfHeight - 0.2, t.y + t.halfHeight + 0.2];
       if (left + half.x < 1.2) left = -half.x - 4;
       if (half.x - right < 1.2) right = half.x + 4;

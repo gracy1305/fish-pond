@@ -80,6 +80,8 @@ export class Gold {
   private look = new BufferAttribute(new Float32Array(SPECKS * 4), 4);
   private own = { uGold: { value: null } as IUniform, uNow: { value: 0 }, uUnit: { value: 1 }, uSharp: { value: 1 }, uRing: { value: new Vector2() }, uAge: { value: 9 } };
   private meshes: (Mesh | Points)[];
+  /** On a phone all six are small and close together, so each sheds less. */
+  private light = 1;
   /** Fewer specks, for devices that find it hard. */
   sparse = false;
 
@@ -125,6 +127,7 @@ export class Gold {
     this.own.uUnit.value = this.unit;
     const style = getComputedStyle(this.words[0].button.parentElement as HTMLElement);
     this.drift = { x: parseFloat(style.getPropertyValue("--drift-x")) || 0, y: parseFloat(style.getPropertyValue("--drift-y")) || 0 };
+    this.light = Math.min(page.width, page.height) < 600 ? 0.42 : 1;
     const sharp = Math.min(window.devicePixelRatio || 1, 2);
     const range = document.createRange();
     const fonts = this.words.map((w) => {
@@ -328,7 +331,7 @@ export class Gold {
         any = true;
         // It comes in breaths, more and then hardly any.
         const breath = Math.max(0.12, 0.55 + 0.75 * Math.sin(t * 0.7 + w.own[0] * 9) + 0.5 * Math.sin(t * 1.9 + w.own[1] * 9));
-        w.owed += dt * (w.floats ? 58 : 4) * breath * (this.sparse ? 0.3 : 1);
+        w.owed += dt * (w.floats ? 58 * this.light : 4) * breath * (this.sparse ? 0.3 : 1);
         const pace = Math.hypot(vx, vy) || 1;
         for (; w.owed >= 1; w.owed--) {
           const back = w.floats ? 6 + 15 * Math.random() : 0;

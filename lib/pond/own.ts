@@ -79,7 +79,7 @@ export class Own {
   }
 
   private hidden(koi: Swimmer, half: Point) {
-    if (koi.sunk > 0.2 || koi.dive > 0.4) return true;
+    if (koi.sunk > 0.2 || koi.dive > 0.7) return true;
     const body = [0.15, -0.12, -0.4].map((s) => ({ x: koi.x + Math.cos(koi.heading) * koi.length * s, y: koi.y + Math.sin(koi.heading) * koi.length * s }));
     const plants = this.plants();
     return body.filter((b) => Math.abs(b.x) > half.x || Math.abs(b.y) > half.y || plants.some((p) => Math.hypot(b.x - p.x, b.y - p.y) < p.reach * 0.9)).length >= 2;

@@ -429,7 +429,7 @@ export class Swimmer {
     const pull = scared ? 4 : this.curious ? 4.5 : this.turnBack === "no" ? 1.9 : 5;
     let best = -Infinity;
 
-    const rooms = (company.keep?.room ?? []).map((r) => wider(r, L * 0.28));
+    const rooms = (company.keep?.room ?? []).map((r) => wider(r, L * (r.alone ? 0.1 : 0.28)));
     if (company.clearing) rooms.push(company.clearing);
     // Rather than go round and round between the words, it slips under one.
     const bother = 1 - 0.9 * smooth(Math.abs(this.wound), 4, 7);
@@ -467,7 +467,7 @@ export class Swimmer {
               inside(c, x - cos * L * 0.15, y - sin * L * 0.15) +
               inside(c, x - Math.cos(behind) * L * 0.42, y - Math.sin(behind) * L * 0.42) +
               inside(c, x - Math.cos(behind) * L * 0.7, y - Math.sin(behind) * L * 0.7);
-            if (deep > 0) cost += (3 + 6 * deep) * bother;
+            if (deep > 0) cost += (3 + 6 * deep) * bother * (c.alone ? 0.3 : 1);
           }
 
           const when = (i * step) / pace;
