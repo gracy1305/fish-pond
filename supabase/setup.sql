@@ -1,4 +1,4 @@
--- someone will find it: the shared pond.
+-- gracy's koi pond: the shared pond.
 -- Paste this whole file into Supabase's SQL Editor and press Run. Running it again is safe, and so is
 -- running it over an older version of this file: it never deletes a koi, a letter or a question.
 

@@ -1,4 +1,4 @@
-# Putting “someone will find it” online
+# Putting “gracy's koi pond” online
 
 About 30 minutes, no coding. Do the parts in order.
 
