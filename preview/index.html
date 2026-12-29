@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>someone will find it</title>
+<meta name="claude:search" content="A calm koi pond seen from above, drawn live. Several koi swim slowly over stones deep in clear water, under lily pads and lotus flowers. They drift toward the cursor and dart from a tap. A question, How’s today?, rises from the water as one koi swims past, with three answers: heavy, okay and good. Choosing one turns the letters into small koi, and a koi brings a lotus with a letter inside: a short quote on handmade paper. You can leave a koi for someone: choose one of ten koi, a color and who it is for, and write a letter. Four small golden words float in the pond: leave a koi, read letters, little things to do, and about gracy. The little things are let it go, feed the koi, breathe, rain, lanterns and untangle the lilies. Lily pads and lotuses can be dragged. A small switch changes the water between night and day.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+SITE_CSS
+</style>
+</head>
+<body>
+<script>document.documentElement.dataset.mode=(h=>h>=7&&h<19?"day":"night")(new Date().getHours())</script>
+<div class="pond" data-phase="arriving">
+  <canvas role="img" aria-label="Koi swimming slowly in a quiet pond with lily pads and lotus flowers"></canvas>
+  <div class="words">
+    <div class="welcome">
+      <p data-line="hello">hi, i’m <em>gracy</em></p>
+      <p data-line="more">welcome to my koi pond. stay as long as you like.</p>
+    </div>
+    <h1 data-line="question" aria-label="How’s today?" tabindex="-1">How<span class="petal">’</span>s <em>today?</em></h1>
+    <div class="choices" role="group" aria-label="How’s today?">
+      <button type="button" data-line="heavy" data-choice="heavy">heavy</button>
+      <button type="button" data-line="okay" data-choice="okay">okay</button>
+      <button type="button" data-line="good" data-choice="good">good</button>
+    </div>
+    <div class="main-links floating">
+      <button type="button" class="golden leave-one"><span>leave a koi</span></button>
+      <button type="button" class="golden read-letters" aria-haspopup="dialog"><span>read letters</span></button>
+      <button type="button" class="golden little-things"><span>little things to do</span></button>
+      <button type="button" class="golden about-gracy" aria-haspopup="dialog"><span>about gracy</span></button>
+    </div>
+    <button type="button" class="again" data-line="again">How’s <em>today?</em></button>
+      <article class="letter" aria-live="polite">
+        <p class="about"></p>
+        <blockquote></blockquote>
+        <p class="author"></p>
+        <p class="title"><cite></cite></p>
+        <p class="from"></p>
+      </article>
+      <div class="buds" role="group" aria-label="Letters in lotus buds">
+        <button type="button" aria-label="Open the letter in the first bud" hidden></button>
+        <button type="button" aria-label="Open the letter in the second bud" hidden></button>
+        <button type="button" aria-label="Open the letter in the third bud" hidden></button>
+      </div>
+      <div class="links">
+        <button type="button" class="open-one">open a letter</button>
+        <button type="button" class="another">another one</button>
+        <div class="extras">
+          <a class="help" href="https://findahelpline.com" target="_blank" rel="noopener noreferrer">if it’s more than a bad day</a>
+          <button type="button" class="leave-more">leave a koi for someone</button>
+          <button type="button" class="back">back to the pond</button>
+        </div>
+      </div>
+      <button type="button" class="put-away">put the letter away</button>
+      <div class="leaving" role="group" aria-label="Leave a koi for someone"></div>
+      <p class="found" role="status" tabindex="-1"></p>
+  </div>
+  <button type="button" class="test-switch">Day</button>
+</div>
+<script type="module">
+import { openPage } from "./engine.js";
+openPage(document.querySelector(".pond"), { art: (file) => "./pond/" + file });
+</script>
+</body>
+</html>
