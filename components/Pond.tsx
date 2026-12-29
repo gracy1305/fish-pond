@@ -18,7 +18,7 @@ export default function Pond() {
       <div className="words">
         <div className="welcome">
           <p data-line="hello">hi, i’m <em>gracy</em></p>
-          <p data-line="more">welcome to my pond. stay as long as you like.</p>
+          <p data-line="more">welcome to my koi pond. stay as long as you like.</p>
         </div>
         <h1 data-line="question" aria-label="How’s today?" tabIndex={-1}>How<span className="petal">’</span>s <em>today?</em></h1>
         <div className="choices" role="group" aria-label="How’s today?">

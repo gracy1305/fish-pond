@@ -367,7 +367,7 @@ export async function openPage(root: HTMLElement, options: PageOptions = {}) {
     clear();
   };
   const paper = paperOn(root, find(".read-letters"), { art, mail, opened: covered, leave: soon(() => leaving.start()), byKeys: () => byKeys, signal });
-  const about = aboutOn(root, find(".about-gracy"), { mail, opened: covered, byKeys: () => byKeys, signal });
+  const about = aboutOn(root, find(".about-gracy"), { art, mail, opened: covered, byKeys: () => byKeys, signal });
 
   let playing: Playing | null = null;
   let ear: AudioContext | null = null;
@@ -390,7 +390,7 @@ export async function openPage(root: HTMLElement, options: PageOptions = {}) {
     clear();
   };
   /** The words of the first screen come apart, and the little things float out in their place. */
-  const dust = (buttons: HTMLElement[]) => Math.max(0, ...buttons.map((b) => pond?.gold?.dissolve(b, 0.45) ?? 0));
+  const dust = (buttons: HTMLElement[]) => Math.max(0, ...buttons.map((b) => pond?.gold?.dissolve(b, 0.25) ?? 0));
   const openThings = () => {
     if (!pond?.stage || leaving.on || root.dataset.play || root.dataset.paper || root.dataset.things) return;
     const keys = byKeys;

@@ -35,7 +35,7 @@ Button names on these sites change now and then. If one looks a little different
 7. You should see **Success. No rows returned**. Supabase may also mention that some tables have “RLS enabled” but no policy. That is on purpose: it means nobody can reach them from outside.
 8. In the menu on the left, click **Table Editor**. You should see four tables: `koi`, `pond`, `questions` and `today`.
 
-**Did you already run an older `setup.sql`?** Copy the whole new file, paste it and press **Run** in the same way. It adds what is new (now: `questions`) and keeps every koi, letter and setting, including the ones you have hidden or not read yet. You can run it as often as you like. Do this before you put the new version of the site online.
+**Did you already run an older `setup.sql`?** Copy the whole new file, paste it and press **Run** in the same way. It adds what is new (now: a topic for each question) and keeps every koi, letter, question, answer and setting, including the ones you have hidden or not read yet. It does not matter which version you ran before, and you can run it as often as you like. Do this before you put the new version of the site online.
 
 ### Find the two keys
 
@@ -136,26 +136,32 @@ If the list is empty, nothing is waiting. The pond is fine without you: until yo
 
 When someone uses **ask me anything**, their question waits in the table `questions`. Only you can see it there. Nothing tells you about a new one, so look now and then.
 
-1. In Supabase, open **Table Editor**, then `questions`. The newest are easiest to find with **Sort**, `asked_at`, **ascending** off.
+1. In Supabase, open **Table Editor**, then `questions`. To see the newest first, click **Sort**, choose `asked_at` and turn **ascending** off.
 2. Read the `question` column. Double-click a long one to see all of it.
-3. To answer, double-click `answer`, write your words and save.
-4. When you want everyone to see both, set `shown` to `true`. Within about ten minutes they are under **questions i've answered**, in **about gracy**.
+3. **Answer it.** Double-click `answer`, write your words and save.
+4. **Choose a topic.** Double-click `topic` and pick one: `life`, `work`, `advice`, `kind words` or `anything`. If you leave it empty, visitors see it under “anything”.
+5. **Show it.** Set `shown` to `true`. Within a minute or two, everyone can read it in **about gracy**, under **ask me anything**.
+
+The answer you showed last comes first. The topics at the top of that page appear by themselves: only the ones that have an answer are there. You never need to touch `answered_at`; it fills itself.
 
 | You want to | Do this |
 |---|---|
 | **Keep it private** | Leave `shown` as `false`. Nobody else sees the question or your answer. |
-| **Take an answer back** | Set `shown` to `false` again. It is gone for new visitors within about ten minutes. |
+| **Correct an answer** | Change the `answer` text. It keeps its place. |
+| **Take an answer back** | Set `shown` to `false` again. It is gone for new visitors within about two minutes. |
 | **Delete a question** | Tick the box at the start of its row, then **Delete**. This cannot be undone. |
 
-A question only appears when it has an answer **and** `shown` is `true`. Until there is one, visitors do not see that part at all.
+A question only appears when it has an answer **and** `shown` is `true`. Until there is one, the page says “nothing here yet. be the first to ask.”
 
 There is no name or email with a question, so you can't write back to one person. Before you show one, check that it holds no private details: everyone will read it exactly as it was written. You can change the `question` text first.
 
 If a question sounds like someone may be hurting, the page has already shown them where to find help and did not send it. Some will still get through.
 
-### Your instagram and linkedin
+### Your linkedin and email
 
-Open `lib/socials.ts` on GitHub, click the pencil, and paste each full address between its quotes. It must start with `https://`. One that is empty is not shown. Click **Commit changes**, and Vercel updates the site by itself.
+Both are in `lib/socials.ts`. To change one, open the file on GitHub, click the pencil, and change the words between the quotes. The linkedin address must start with `https://`. The email is in two parts, before and after the @. One that is empty is not shown. Click **Commit changes**, and Vercel updates the site by itself.
+
+The email address is never written out in the page. The visitor's browser puts it together when **about gracy** opens, which keeps simple address collectors away. Any person who visits can still see it, and a determined collector could too.
 
 ### Which letter comes first
 
@@ -184,7 +190,7 @@ A letter that is already on somebody's screen, or on its way to them, may still 
 ## What is stored
 
 - **For each koi:** which koi, its color, who it is for (a subject, such as “is tired”, or nothing for “anyone at all”), one of our quotes or the letter someone wrote, when it was left, how many times it has been read, whether it is on its way to someone, and its state (waiting, shown, hidden or reported). **Nothing about who left it.**
-- **For each question to you:** the question, when it was asked, your answer, and whether it is shown. **Nothing about who asked.**
+- **For each question to you:** the question, when it was asked, your answer and its topic, when you first showed it, and whether it is shown. **Nothing about who asked.**
 - **To keep to about 5 koi, 5 questions and 5 reports a day:** a scrambled code for the visitor's internet connection and three counts. The code changes every day, and yesterday's is deleted the next time anyone uses the pond. The address itself is never stored in the database.
 - **On the visitor's own device:** two cookies with today's counts (koi and questions), the koi they left with its letter (so it can greet them again), which letters and quotes they have read, any koi still waiting to be sent, and whether they muted the sound.
 - **Never:** names, accounts, answers to “How's today?”, location, or who reported what.

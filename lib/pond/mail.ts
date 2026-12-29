@@ -1,11 +1,16 @@
 import { COLORS, KINDS, NATURAL, type Koi } from "./kinds";
 import { QUOTES, type Quote } from "./quotes";
 import { CHEERFUL, subjectOf } from "./subjects";
+import { isTopic, type Topic } from "./topics";
 
 /** What a letter says: one of our quotes, or someone's own words. And who it is for. */
 export type Words = { quote: Quote; note?: undefined; subject: string | null } | { quote?: undefined; note: string; subject: string | null };
 /** A koi someone left, on its way here with its letter. */
 export type Gift = { id: string; koi: Koi; words: Words };
+/** A question gracy has answered. "asked" is only the day. */
+export type Answered = { id: string; question: string; answer: string; topic: Topic; asked: string };
+/** Some of them, every topic there is something about, and where to go on, if there is more. */
+export type Answers = { answered: Answered[]; topics: Topic[]; next: string | null };
 /** What became of a koi: it is in the shared pond, the day's few are used up, it goes later, or the note cannot go. */
 export type Left = "left" | "full" | "later" | "no";
 
@@ -252,14 +257,20 @@ export class Mail {
     }
   }
 
-  /** What gracy has answered and chosen to show, the newest first. */
-  async answered(): Promise<{ question: string; answer: string }[]> {
-    if (!this.shared) return [];
+  /** What gracy has answered and chosen to show, the newest first and a few at a time, or null if it cannot be read just now. */
+  async answered(topic: Topic | null, after: string | null): Promise<Answers | null> {
+    if (!this.shared) return { answered: [], topics: [], next: null };
     try {
-      const { answered } = await this.send("answered");
-      return Array.isArray(answered) ? answered.filter((a) => isText(a?.question) && isText(a?.answer) && a.answer.trim() !== "") : [];
+      const asked = String(new URLSearchParams({ ...(topic && { topic }), ...(after && { after }) }));
+      const { answered, topics, next } = await this.send(`answered${asked && `?${asked}`}`);
+      if (!Array.isArray(answered)) return null;
+      return {
+        answered: answered.filter((a) => [a?.id, a?.question, a?.answer, a?.asked].every(isText) && a.answer.trim() !== "" && isTopic(a.topic)),
+        topics: Array.isArray(topics) ? topics.filter(isTopic) : [],
+        next: isText(next) ? next : null,
+      };
     } catch {
-      return [];
+      return null;
     }
   }
 

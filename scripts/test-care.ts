@@ -4,8 +4,9 @@ import { CHEERFUL, GENERAL, SUBJECTS } from "../lib/pond/subjects";
 import { nextQuote, quotesFor, showing } from "../lib/pond/letters";
 import { Mail, type Gift, type Words } from "../lib/pond/mail";
 import { inOrder } from "../lib/pond/reader";
-import { linksIn } from "../lib/pond/about";
-import { SOCIALS } from "../lib/socials";
+import { addressIn, linkIn } from "../lib/pond/about";
+import { ago } from "../lib/pond/asked";
+import { EMAIL, LINKEDIN } from "../lib/socials";
 
 const turned = (t: string) => t.replace(/[a-z]/g, (c) => String.fromCharCode(((c.charCodeAt(0) - 84 + 26) % 26) + 97));
 let failed = 0;
@@ -73,9 +74,12 @@ is("what was read waits behind what was not", keys().join() === "own,n2,q15,q17,
 for (const k of ["n2", "q15", "q17"]) mail.reading(k);
 is("once all were read they begin again", keys().join() === "own,n1,n2,q16,q5,q15,q17" && !mail.hasRead("n1"), keys());
 is("one's own is not shown again as somebody else's", inOrder("missing", [{ ...own[0], words: words(16, "missing") }], from, mail).filter((o) => o.words.quote?.id === 16).length === 1);
-const social = (...links: string[]) => linksIn(links.map((link) => ({ name: "x", link }))).length;
-is("a social link that is empty, a bracket or not a web address is left out", social("", " ", "[LINK]", "LINK", "instagram.com/x", "http://instagram.com/x", "https://[LINK]", "https://instagram.com/[name]", "javascript:alert(1)", "mailto:x@example.com") === 0);
-is("and a real one is there", social("https://www.instagram.com/some.name", " https://www.linkedin.com/in/some-name/ ") === 2);
-is("the ones in the file are either real or empty", linksIn(SOCIALS).length === SOCIALS.filter((s) => s.link.trim()).length);
+const link = (...links: string[]) => links.filter((l) => linkIn(l)).length;
+is("a link that is empty, a bracket or not a web address is left out", link("", " ", "[LINK]", "LINK", "linkedin.com/x", "http://linkedin.com/x", "https://[LINK]", "https://linkedin.com/[name]", "javascript:alert(1)", "mailto:x@example.com") === 0);
+is("and a real one is there", link("https://www.linkedin.com/in/some-name", " https://www.linkedin.com/in/some-name/ ") === 2);
+is("an email address is put together from two real halves, or not at all", addressIn({ name: "someone", at: "example.com" }) === "someone@example.com" && [["", "example.com"], ["someone", ""], ["[EMAIL]", "example.com"], ["a?subject=b", "example.com"], ["a@b", "example.com"]].every(([name, at]) => addressIn({ name, at }) === ""));
+is("the ones in the file are either real or empty", !LINKEDIN.trim() === !linkIn(LINKEDIN) && !(EMAIL.name + EMAIL.at).trim() === !addressIn(EMAIL));
+const today = Date.parse("2027-03-15T18:00:00Z");
+is("how long ago", ["2027-03-16", "2027-03-15", "2027-03-14", "2027-03-12", "2027-03-08", "2027-02-20", "2027-02-10", "2026-10-01", "2026-03-01", "2024-01-01"].map((d) => ago(d, today)).join() === "today,today,yesterday,3 days ago,a week ago,3 weeks ago,a month ago,5 months ago,a year ago,3 years ago", ["2027-03-08", "2027-02-20", "2027-02-10", "2026-10-01"].map((d) => ago(d, today)));
 console.log(failed ? `${failed} failed` : "all passed");
 process.exit(failed ? 1 : 0);

@@ -112,8 +112,12 @@ if (process.argv.includes("serve")) {
     const two = await Promise.all([next(visitor()), next(visitor())]);
     is("two at once get different koi", two[0].letters[0]?.id && two[0].letters[0].id !== two[1].letters[0]?.id, two);
     pond.sql("update public.koi set held_until = null");
-    const many = (await Promise.all(Array.from({ length: 10 }, () => next(visitor())))).map((r) => r.letters[0]?.id);
-    is("ten at once get ten different koi", new Set(many.filter(Boolean)).size === 10, many);
+    const many = [];
+    for (let n = 0; n < 12; n++) {
+      pond.sql("update public.koi set held_until = null");
+      many.push((await Promise.all(Array.from({ length: 10 }, () => next(visitor())))).map((r) => r.letters[0]?.id));
+    }
+    is("ten at once get ten different koi, every time", many.every((m) => new Set(m.filter(Boolean)).size === 10), many);
     const unread = (await next(visitor(), { seen: [1, 4, 6, 7, 8, 9, 10, 13] })).letters[0];
     is("among equals, a quote they have not read", unread?.quote === 14, unread);
     const both = await Promise.all([visitor().post("leave", koi("kohaku", 1)), visitor().post("leave", koi("kohaku", 1))]);
@@ -171,7 +175,7 @@ if (process.argv.includes("serve")) {
       straight("POST", "rpc/found_counts", pond.keys.publishable, JSON.stringify({ p_ids: [] })),
       straight("POST", "rpc/report_letter", pond.keys.publishable, JSON.stringify({ p_id: "00000000-0000-4000-8000-000000000000", p_code: "x", p_most: 99 })),
       straight("POST", "rpc/ask_question", pond.keys.publishable, JSON.stringify({ p_question: "x", p_code: "x", p_most: 99 })),
-      straight("POST", "rpc/answered_questions", pond.keys.publishable, JSON.stringify({ p_want: 1 })),
+      straight("POST", "rpc/answered_questions", pond.keys.publishable, JSON.stringify({ p_topic: null, p_at: null, p_id: null, p_want: 1 })),
     ]);
     is("nobody can read, add, change or delete directly", doors.every((s) => s === 401 || s === 403), doors);
     is("even the server's key can only use the nine functions", (await straight("GET", "koi", pond.keys.secret)) === 403);
@@ -291,17 +295,20 @@ if (process.argv.includes("serve")) {
     const asked = await asker.post("ask", { question: secret });
     const inside = () => pond.sql("select question, answer, shown from public.questions order by asked_at");
     is("a question is kept for gracy, not answered and not shown", asked.sent === true && Object.keys(asked).sort().join() === "sent,set,status" && inside() === `${secret}||f`, [asked, inside()]);
-    is("nothing about who asked is kept", pond.sql("select string_agg(column_name, ',' order by ordinal_position) from information_schema.columns where table_schema = 'public' and table_name = 'questions'") === "question,answer,shown,asked_at,id");
-    const answered = async () => (await (await fetch(`${site}/api/answered?${Math.random()}`)).json()).answered;
+    is("nothing about who asked is kept", pond.sql("select string_agg(column_name, ',' order by ordinal_position) from information_schema.columns where table_schema = 'public' and table_name = 'questions'") === "question,answer,topic,shown,asked_at,answered_at,id");
+    const board = async (asked = "") => (await fetch(`${site}/api/answered?${asked}&${Math.random()}`)).json();
+    const answered = async (asked) => (await board(asked)).answered;
+    const ALL = { p_topic: null, p_at: null, p_id: null, p_want: 50 };
+    const TOPICS = ["life", "work", "advice", "kind words", "anything"];
     const tell = async (method, path, key, body) => (await fetch(`${pond.url}/rest/v1/${path}`, { method, headers: { ...(key && { apikey: key }), "content-type": "application/json" }, body: body && JSON.stringify(body) })).text();
     /** Every way a visitor could ask, and every way into the database without the server's key. */
     const reach = async () => {
       const ways = await Promise.all([
         answered(), everything(), swimming(), (await fetch(site)).text(),
-        ...["ask", "answered", "letters", "letter", "pond", "found"].flatMap((w) => ["", "?shown=false", "?select=*"].map(async (q) => (await fetch(`${site}/api/${w}${q}`)).text())),
-        ...[pond.keys.publishable, "", "nonsense"].flatMap((key) => [tell("GET", "questions?select=*", key), tell("POST", "rpc/answered_questions", key, { p_want: 60 }), tell("POST", "rpc/ask_question", key, { p_question: "x", p_code: "x", p_most: 9 })]),
+        ...["ask", "answered", "letters", "letter", "pond", "found"].flatMap((w) => ["", "?shown=false", "?select=*", "?topic=anything", "?topic=life", "?after=2999-01-01~00000000-0000-4000-8000-000000000000", "?topic=life&after=2999-01-01~ffffffff-ffff-4fff-bfff-ffffffffffff"].map(async (q) => (await fetch(`${site}/api/${w}${q}`)).text())),
+        ...[pond.keys.publishable, "", "nonsense"].flatMap((key) => [tell("GET", "questions?select=*", key), tell("POST", "rpc/answered_questions", key, ALL), tell("POST", "rpc/ask_question", key, { p_question: "x", p_code: "x", p_most: 9 })]),
         tell("GET", "questions?select=*", pond.keys.secret), tell("PATCH", "questions?shown=eq.false", pond.keys.secret, { shown: true }),
-        tell("POST", "rpc/answered_questions", pond.keys.secret, { p_want: 60 }),
+        tell("POST", "rpc/answered_questions", pond.keys.secret, ALL),
       ]);
       return JSON.stringify(ways);
     };
@@ -317,7 +324,7 @@ if (process.argv.includes("serve")) {
     pond.sql("update public.questions set shown = true");
     const open = await answered();
     is("(and those ways in would have found it)", (await reach()).includes("lonely"));
-    is("with both, the question and the answer are there, and nothing else", JSON.stringify(open) === JSON.stringify([{ question: secret, answer: "sometimes. then a koi comes by." }]), open);
+    is("with both, the question and the answer are there, and nothing else", open.length === 1 && Object.keys(open[0]).sort().join() === "answer,asked,id,question,topic" && open[0].question === secret && open[0].answer === "sometimes. then a koi comes by." && open[0].topic === "anything" && /^\d{4}-\d\d-\d\d$/.test(open[0].asked), open);
     await asker.post("ask", { question: "and a second one, not answered" });
     is("one more question does not come along with it", (await answered()).length === 1 && !(await reach()).includes("second one"));
     pond.sql("update public.questions set shown = false");
@@ -337,10 +344,38 @@ if (process.argv.includes("serve")) {
     await visitor("203.0.113.81").post("ask", { question: markup });
     is("a question is only ever text", pond.sql("select count(*) from public.questions where question like '<img%'") === "1");
 
+    // Topics, order and pages.
+    pond.sql(`truncate public.questions; insert into public.questions (question, answer, topic, shown, asked_at, answered_at)
+      select 'q' || n, 'a' || n, (array['life','work'])[1 + n % 2]::public.question_topic, true, now() - n * interval '1 day', now() - (n / 2) * interval '1 hour' from generate_series(1, 30) n;
+      insert into public.questions (question, answer, topic, shown) values ('HIDDEN', 'HIDDEN', 'advice', false), ('NOT ANSWERED', null, 'kind words', true), ('BLANK', ' ', 'kind words', true)`);
+    const pages = [];
+    for (let after = null, n = 0; n < 9; n++) {
+      const page = await board(after ? `after=${encodeURIComponent(after)}` : "");
+      pages.push(page);
+      if (!(after = page.next)) break;
+    }
+    const together = pages.flatMap((p) => p.answered.map((a) => a.question));
+    is("they come twelve at a time, each once", pages.map((p) => p.answered.length).join() === "12,12,6" && new Set(together).size === 30, pages.map((p) => p.answered.length));
+    const inTurn = pond.sql("select question from public.questions where shown and topic in ('life', 'work') order by answered_at desc, id desc").split("\n");
+    is("the newest answer first", together.join() === inTurn.join(), together);
+    is("only topics with something to read are named, and never that of a hidden one", pages.every((p) => p.topics.join() === "life,work"), pages[0].topics);
+    const life = await board("topic=life");
+    is("a topic brings only its own", life.answered.length === 12 && life.answered.every((a) => a.topic === "life") && (await board(`topic=life&after=${encodeURIComponent(life.next)}`)).answered.length === 3);
+    is("one that is hidden or unanswered is under no topic", (await Promise.all(TOPICS.map((t) => board(`topic=${encodeURIComponent(t)}`)))).every((p) => !/HIDDEN|NOT ANSWERED|BLANK/.test(JSON.stringify(p))) && !/HIDDEN|NOT ANSWERED|BLANK/.test(await reach()));
+    const odd3 = await Promise.all(["topic=secret", "topic=", "after=x", "after=now~x", "after=2027-01-01", "topic=life'--", "after=2027-01-01~'; drop table questions"].map((q) => fetch(`${site}/api/answered?${q}`).then((r) => r.status)));
+    is("anything else is refused", odd3.every((s) => s === 400), odd3);
+    pond.sql("truncate public.questions; insert into public.questions (question) values ('first'), ('second')");
+    pond.sql("update public.questions set answer = 'x', shown = true, topic = 'work' where question = 'second'");
+    pond.sql("update public.questions set answer = 'y', shown = true where question = 'first'");
+    is("what was answered last is on top, by itself", (await answered()).map((a) => a.question).join() === "first,second");
+    const dated = pond.sql("select question, answered_at from public.questions order by question");
+    pond.sql("update public.questions set answer = 'x, corrected', topic = 'life' where question = 'second'");
+    is("correcting an answer leaves it in its place", pond.sql("select question, answered_at from public.questions order by question") === dated);
+
     // A pond made with the older setup.sql.
-    const DOORS = "drop function public.leave_koi, public.next_letters, public.subject_letters, public.letters_read, public.swimming_koi, public.found_counts, public.report_letter, public.ask_question, public.answered_questions;";
+    const DOORS = "drop function public.leave_koi, public.next_letters, public.subject_letters, public.letters_read, public.swimming_koi, public.found_counts, public.report_letter, public.ask_question, public.answered_questions, public.question_answered cascade;";
     const old = (before) => readFile(new URL(`./old/setup-before-${before}.sql`, import.meta.url), "utf8");
-    pond.sql(`drop table public.koi, public.pond, public.today, public.questions; ${DOORS} drop type public.letter_state`);
+    pond.sql(`drop table public.koi, public.pond, public.today, public.questions; ${DOORS} drop type public.letter_state, public.question_topic`);
     pond.sql(await old("notes"));
     pond.sql("insert into public.koi (koi, quote, delivered) values ('ogon', 1, 4), ('showa', 2, 0); insert into public.koi (koi, quote, hidden) values ('bekko', 3, true); update public.pond set new_koi_welcome = false; insert into public.today (code, day, koi_left) values ('x', (now() at time zone 'utc')::date, 7)");
     const was = pond.sql("select id, koi, quote, left_at, delivered from public.koi order by id");
@@ -357,7 +392,7 @@ if (process.argv.includes("serve")) {
     is("the older doors are gone", Number(pond.sql("select count(*) from pg_proc where pronamespace = 'public'::regnamespace and proname in ('leave_koi', 'next_letters')")) === 2);
 
     // And one made with the setup.sql from before "anyone at all".
-    pond.sql(`drop table public.koi, public.pond, public.today, public.questions; ${DOORS} drop type public.letter_state`);
+    pond.sql(`drop table public.koi, public.pond, public.today, public.questions; ${DOORS} drop type public.letter_state, public.question_topic`);
     pond.sql(await old("anyone"));
     pond.sql("insert into public.koi (koi, note, subject, state, delivered) values ('ogon', 'keep me', 'tired', 'shown', 3), ('showa', 'still waiting', 'missing', 'waiting', 0); insert into public.koi (koi, quote, state) values ('bekko', 5, 'shown')");
     const kept = pond.sql("select * from public.koi order by id");
@@ -369,13 +404,13 @@ if (process.argv.includes("serve")) {
     for (let i = 0; i < 20 && !newer?.length; i++) newer = (await new Promise((r) => setTimeout(r, 150)), await list(visitor(), "tired"));
     is("its letters can be read in their lists, and the new quotes left", said(newer) === "keep me" && !!(await visitor().post("leave", koi("kohaku", 25, { subject: "good-day" }))).id, newer);
 
-    // And the one that is on the real project today.
-    pond.sql(`drop table public.koi, public.pond, public.today, public.questions; ${DOORS} drop type public.letter_state`);
+    // The one from before questions.
+    pond.sql(`drop table public.koi, public.pond, public.today, public.questions; ${DOORS} drop type public.letter_state, public.question_topic`);
     pond.sql(await old("questions"));
     pond.sql("insert into public.koi (koi, note, subject, state, delivered) values ('ogon', 'keep me', 'tired', 'shown', 3), ('showa', 'still waiting', 'missing', 'waiting', 0), ('asagi', 'put away', null, 'hidden', 0); insert into public.koi (koi, quote, state) values ('bekko', 5, 'shown'); update public.pond set new_koi_welcome = false; insert into public.today (code, day, koi_left, reports) values ('x', (now() at time zone 'utc')::date, 2, 1)");
     const [koiNow, pondNow] = [pond.sql("select * from public.koi order by id"), pond.sql("select * from public.pond")];
     pond.setup();
-    is("today's setup becomes this one with every koi, letter, state and count kept", pond.sql("select * from public.koi order by id") === koiNow && pond.sql("select * from public.pond") === pondNow && pond.sql("select code, koi_left, reports, asked from public.today") === "x|2|1|0");
+    is("the setup from before questions becomes this one with every koi, letter, state and count kept", pond.sql("select * from public.koi order by id") === koiNow && pond.sql("select * from public.pond") === pondNow && pond.sql("select code, koi_left, reports, asked from public.today") === "x|2|1|0");
     pond.sql("insert into public.questions (question, answer, shown) values ('q1', null, false), ('q2', 'a2', true), ('q3', 'a3', false)");
     const asks = pond.sql("select * from public.questions order by id");
     pond.setup();
@@ -383,13 +418,29 @@ if (process.argv.includes("serve")) {
     is("run again and again it keeps the questions and answers too", pond.sql("select * from public.questions order by id") === asks && pond.sql("select * from public.koi order by id") === koiNow && pond.sql("select * from public.pond") === pondNow);
     let shownNow;
     for (let i = 0; i < 20 && !shownNow?.length; i++) shownNow = (await new Promise((r) => setTimeout(r, 150)), await answered());
-    is("and only the answered and shown one is there for visitors", JSON.stringify(shownNow) === '[{"question":"q2","answer":"a2"}]', shownNow);
+    is("and only the answered and shown one is there for visitors", shownNow?.length === 1 && shownNow[0].question === "q2" && shownNow[0].answer === "a2", shownNow);
+
+    // And the newest older one, whose questions had no topic.
+    pond.sql(`drop table public.koi, public.pond, public.today, public.questions; ${DOORS} drop type public.letter_state, public.question_topic`);
+    pond.sql(await old("topics"));
+    pond.sql("insert into public.koi (koi, note, subject, state) values ('ogon', 'keep me', 'tired', 'shown'); insert into public.today (code, day, asked) values ('x', (now() at time zone 'utc')::date, 3); insert into public.questions (question, answer, shown, asked_at) values ('p1', null, false, now()), ('p2', 'older', true, now() - interval '2 days'), ('p3', 'newer', true, now() - interval '1 day'), ('p4', 'private', false, now()), ('p5', null, true, now())");
+    const [koiThen, askedThen] = [pond.sql("select * from public.koi"), pond.sql("select question, answer, shown, asked_at, id from public.questions order by id")];
+    pond.setup();
+    const once = pond.sql("select * from public.questions order by id");
+    pond.setup();
+    pond.setup();
+    is("the setup from before topics keeps every question, answer and count, however often it is run", pond.sql("select question, answer, shown, asked_at, id from public.questions order by id") === askedThen && pond.sql("select * from public.questions order by id") === once && pond.sql("select * from public.koi") === koiThen && pond.sql("select asked from public.today") === "3");
+    is("with one door for each thing, still", Number(pond.sql("select count(*) from pg_proc where pronamespace = 'public'::regnamespace and prosecdef")) === 9);
+    let later;
+    for (let i = 0; i < 20 && !later?.length; i++) later = (await new Promise((r) => setTimeout(r, 150)), await answered());
+    is("only its answered and shown ones are there, the newest first, under \"anything\"", later?.map((a) => `${a.question} ${a.topic}`).join() === "p3 anything,p2 anything", later);
 
     // Keys stay on the server.
     const page = await (await fetch(site)).text();
     const scripts = await Promise.all([...new Set(page.match(/\/_next\/static\/[^"\\]+\.js/g))].map(async (s) => (await fetch(site + s)).text()));
     const all = [page, ...scripts].join("");
     is("no key or database address in anything a visitor downloads", !all.includes("SUPABASE") && !all.includes("sb_secret") && !all.includes(pond.url));
+    is("no email address in anything a visitor downloads", !/[\w.+-]+@[\w-]+\.\w{2,}/.test(all.replace(/@(font-face|media|supports)/g, "")), all.match(/.{20}[\w.+-]+@[\w-]+\.\w{2,}/)?.[0]);
     is("the server's log holds no key and no address", !log.includes(pond.keys.secret) && !/203\.0\.113|198\.51\.100/.test(log), log);
   } catch (error) {
     failed++;

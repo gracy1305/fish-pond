@@ -51,7 +51,7 @@ type Word = {
   dx: number;
   dy: number;
   tilt: number;
-  /** Specks owed, and how willingly it sheds them just now. */
+  /** Specks owed. */
   owed: number;
   /** Its own rhythm. */
   own: number[];
@@ -82,7 +82,7 @@ export class Gold {
   private look = new BufferAttribute(new Float32Array(SPECKS * 4), 4);
   private own = { uGold: { value: null } as IUniform, uNow: { value: 0 }, uUnit: { value: 1 }, uSharp: { value: 1 }, uRing: { value: new Vector2() }, uAge: { value: 9 } };
   private meshes: (Mesh | Points)[];
-  /** On a phone all six are small and close together, so each sheds less. */
+  /** On a phone they are small, so each sheds less. */
   private light = 1;
   /** Fewer specks, for devices that find it hard. */
   sparse = false;
@@ -129,7 +129,7 @@ export class Gold {
     this.own.uUnit.value = this.unit;
     const style = getComputedStyle(this.words[0].button.parentElement as HTMLElement);
     this.drift = { x: parseFloat(style.getPropertyValue("--drift-x")) || 0, y: parseFloat(style.getPropertyValue("--drift-y")) || 0 };
-    this.light = Math.min(page.width, page.height) < 600 ? 0.42 : 1;
+    this.light = Math.min(page.width, page.height) < 600 ? 0.6 : 1;
     const sharp = Math.min(window.devicePixelRatio || 1, 2);
     const range = document.createRange();
     const fonts = this.words.map((w) => {
@@ -187,7 +187,7 @@ export class Gold {
       // Green holds a soft dark hush round the letters, drawn as the shadow of a word far off the picture.
       pen.fillStyle = "#000";
       pen.shadowOffsetX = across * 2;
-      for (const [blur, color] of [[0.09, "rgb(0 120 0)"], [0.26, "rgb(0 130 0)"], [0.5, "rgb(0 90 0)"]] as const) {
+      for (const [blur, color] of [[0.09, "rgb(0 130 0)"], [0.24, "rgb(0 90 0)"]] as const) {
         pen.shadowColor = color;
         pen.shadowBlur = em * blur * sharp;
         for (let n = 0; n < 2; n++) pen.fillText(text, mid - across * 2, base);
@@ -246,7 +246,7 @@ export class Gold {
     this.own.uRing.value.set(x, y);
     this.own.uAge.value = 0;
     this.ripple(x, y);
-    this.gather(word, 26);
+    this.gather(word, 14);
   }
 
   private at(w: Word): [number, number] {
@@ -265,7 +265,7 @@ export class Gold {
     this.look.setXYZW(i, clamp(tone, 0, 1), 0.45 + 0.55 * Math.random(), 0, 0);
   }
 
-  /** Off the letters, left behind by a word that floats on. */
+  /** Off the letters. */
   private shed(w: Word, vx: number, vy: number, near = -1) {
     if (!w.ink.length) return;
     let [px, py] = w.ink[Math.floor(Math.random() * w.ink.length)];
@@ -304,7 +304,7 @@ export class Gold {
         const last = w.melt;
         w.melt = Math.min(w.melt + dt / MELTS, 1);
         // The dust leaves each letter as it goes.
-        const many = (this.sparse ? 130 : 420) * w.much * (w.melt - last);
+        const many = (this.sparse ? 90 : 260) * w.much * (w.melt - last);
         for (w.owed += many; w.owed >= 1; w.owed--) {
           const a = Math.random() * Math.PI * 2;
           const push = 4 + 26 * Math.random() ** 2;
@@ -316,31 +316,23 @@ export class Gold {
         w.seen = clamp(w.seen + (shown ? dt / 1.1 : -dt / 0.45), 0, 1);
       }
       w.looked += ((w.over && shown ? 1 : 0) - w.looked) * (1 - Math.exp(-dt / 0.22));
-      let [vx, vy] = [0, 0];
       if (w.floats) {
         // Three slow waves that never fall in step. It holds nearly still for whoever is about to tap it.
         const s = (i: number, period: number) => Math.sin((t / (period * (0.9 + 0.2 * w.own[i])) + w.own[i + 1]) * Math.PI * 2);
-        const to = { x: this.drift.x * (0.72 * s(0, 21) + 0.28 * s(1, 9)), y: this.drift.y * (0.7 * s(2, 16) + 0.3 * s(3, 7.5)), tilt: 0.026 * s(4, 14) + 0.008 * s(2, 6) };
+        const to = { x: this.drift.x * (0.72 * s(0, 34) + 0.28 * s(1, 17)), y: this.drift.y * (0.7 * s(2, 27) + 0.3 * s(3, 14)), tilt: 0.014 * s(4, 25) + 0.004 * s(2, 12) };
         const ease = 1 - Math.exp(-dt / 0.5);
         const calm = 1 - w.looked;
-        const [x, y] = [w.dx, w.dy];
         w.dx += (to.x - w.dx) * ease * calm;
         w.dy += (to.y - w.dy) * ease * calm;
         w.tilt += (to.tilt - w.tilt) * ease * calm;
-        [vx, vy] = [(w.dx - x) / Math.max(dt, 0.001), (w.dy - y) / Math.max(dt, 0.001)];
         if (w.seen > 0) w.button.style.transform = `translate(-50%, -50%) translate(${w.dx.toFixed(2)}px, ${w.dy.toFixed(2)}px) rotate(${(-w.tilt).toFixed(4)}rad)`;
       }
       if (w.seen > 0.5 && !w.melt) {
         any = true;
-        // It comes in breaths, more and then hardly any.
-        const breath = Math.max(0.12, 0.55 + 0.75 * Math.sin(t * 0.7 + w.own[0] * 9) + 0.5 * Math.sin(t * 1.9 + w.own[1] * 9));
-        w.owed += dt * (w.floats ? 58 * this.light : 4) * breath * (this.sparse ? 0.3 : 1);
-        const pace = Math.hypot(vx, vy) || 1;
-        for (; w.owed >= 1; w.owed--) {
-          const back = w.floats ? 6 + 15 * Math.random() : 0;
-          this.shed(w, (-vx / pace) * back, (vy / pace) * back, Math.random() < 0.6 ? Math.sin(t * 0.31 + w.own[2] * 9) * w.w * 0.45 : -1);
-        }
-        if (w.looked > 0.2 && w.over && Math.random() < dt * 30) this.gather(w, 1);
+        // At rest there is none. A little comes off the letters while a hand is near.
+        w.owed = w.over ? w.owed + dt * 20 * w.looked * this.light * (this.sparse ? 0.3 : 1) : 0;
+        for (; w.owed >= 1; w.owed--) this.shed(w, 0, 0);
+        if (w.looked > 0.2 && w.over && Math.random() < dt * 14 * this.light) this.gather(w, 1);
       }
       any ||= w.seen > 0 || w.melt > 0;
     }
@@ -377,9 +369,9 @@ export class Gold {
   }
 }
 
-/** From warm gold, #F2B84B, to pale gold, #FFE9B0. */
+/** From soft gold, #EFCB82, to the palest, #FFF1CF. */
 const gold = /* glsl */ `
-  vec3 goldAt(float x) { return mix(vec3(0.949, 0.722, 0.294), vec3(1.0, 0.914, 0.690), smoothstep(0.02, 0.98, x)); }
+  vec3 goldAt(float x) { return mix(vec3(0.937, 0.796, 0.510), vec3(1.0, 0.945, 0.812), smoothstep(0.02, 0.98, x)); }
 `;
 
 const wordVertex = /* glsl */ `
@@ -403,7 +395,7 @@ const wordVertex = /* glsl */ `
     vec2 p = aSpot.xy + aMove.xy + mat2(c, s, -s, c) * (position.xy * aSpot.zw);
     // The same ripples that bend the light bend the letters, gently.
     p -= bend(p) * mix(0.045, 0.105, aMove.w);
-    p.y += aMove.w * 0.012 * sin(p.x * 2.3 + uTime * 0.8);
+    p.y += aMove.w * 0.007 * sin(p.x * 2.3 + uTime * 0.45);
     gl_Position = projectionMatrix * viewMatrix * vec4(p, 0.0, 1.0);
   }
 `;
@@ -430,7 +422,7 @@ const wordFragment = /* glsl */ `
     }
     vec3 color = mix(goldAt(vAt.x), vec3(1.0, 0.965, 0.86), vState.y * 0.62);
     float ink = art.r * left;
-    float hush = min(art.g * 1.25, 1.0) * 0.66 * left * (1.0 - ink);
+    float hush = min(art.g * 1.25, 1.0) * 0.6 * left * (1.0 - ink);
     gl_FragColor = vec4(color * ink + vec3(0.008, 0.10, 0.125) * hush, ink + hush) * vState.x;
   }
 `;

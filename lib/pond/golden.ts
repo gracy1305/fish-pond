@@ -19,7 +19,7 @@ const HOMES = {
   tall: [[0.33, 0.2], [0.68, 0.27], [0.32, 0.37], [0.7, 0.46], [0.33, 0.56], [0.6, 0.66]],
 };
 /** How large they are on a phone, and how much water is between two. Little room takes the water first, then the size. */
-const SIZES = [22, 20.5, 19, 18, 17];
+const SIZES = [18.7, 18, 17];
 const GAPS = [8, 3, 0];
 /** Water between two words, or a word and anything else, in pixels. */
 const GAP = 14;

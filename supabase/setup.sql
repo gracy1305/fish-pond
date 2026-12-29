@@ -69,20 +69,50 @@ alter table public.today alter column koi_left set default 0;
 alter table public.today add column if not exists reports integer not null default 0;
 alter table public.today add column if not exists asked integer not null default 0;
 
+-- What an answered question is about.
+do $$ begin
+  if to_regtype('public.question_topic') is null then
+    create type public.question_topic as enum ('life', 'work', 'advice', 'kind words', 'anything');
+  end if;
+end $$;
+
 -- Questions for gracy. Nobody else ever sees one, until it has an answer AND shown is ticked.
 create table if not exists public.questions (
   question text not null check (char_length(question) between 1 and 300),
   -- Write the answer here,
   answer text,
-  -- and then tick this. Untick it to take both away again.
+  -- choose what it is about (left empty, it counts as "anything"),
+  topic public.question_topic,
+  -- and then tick this. Untick it to take everything away again.
   shown boolean not null default false,
   asked_at timestamptz not null default now(),
+  -- Fills itself in when a question with an answer is first shown. The newest comes first.
+  answered_at timestamptz,
   id uuid primary key default gen_random_uuid()
 );
+-- One made by an older version of this file gets what is new, and keeps the rest.
+alter table public.questions add column if not exists topic public.question_topic;
+alter table public.questions add column if not exists answered_at timestamptz;
+
+create or replace function public.question_answered() returns trigger language plpgsql set search_path = '' as $$
+begin
+  if btrim(coalesce(new.answer, ''), E' \t\r\n') = '' then
+    new.answered_at := null;
+  elsif new.shown and new.answered_at is null then
+    new.answered_at := now();
+  end if;
+  return new;
+end $$;
+-- Shown before there was such a date: as old as the question.
+update public.questions set answered_at = asked_at where shown and answered_at is null and btrim(coalesce(answer, ''), E' \t\r\n') <> '';
+drop trigger if exists question_answered on public.questions;
+create trigger question_answered before insert or update on public.questions for each row execute function public.question_answered();
+create index if not exists questions_newest on public.questions (answered_at desc, id desc) where shown;
 
 -- The older doors, which took other things.
 drop function if exists public.leave_koi(text, integer, text, integer);
 drop function if exists public.next_letters(uuid[], integer[], uuid[], integer);
+drop function if exists public.answered_questions(integer);
 drop function if exists public.next_letters(uuid[], integer[], uuid[], integer, text);
 
 -- Leave a koi. Says {"id": …}, {"full": true} or {"paused": true}.
@@ -121,6 +151,8 @@ declare
   c_cheerful constant integer[] := '{3,12}';
   v_letters json;
 begin
+  -- One after another, so that two people asking in the same moment never get the same koi.
+  perform pg_advisory_xact_lock(7205);
   delete from public.today where day < (now() at time zone 'utc')::date;
   update public.koi set delivered = delivered + 1, held_until = null
     where id = any (p_found) and held_until is not null;
@@ -224,15 +256,25 @@ begin
   return json_build_object('sent', true);
 end $$;
 
--- What visitors may read: only questions with an answer that are also marked as shown, the newest first.
-create or replace function public.answered_questions(p_want integer)
+-- What visitors may read: only questions with an answer that are also marked as shown, the newest answer first.
+-- p_topic: only this one, or empty for all. p_at and p_id: the last one they already have, or empty to begin.
+-- The topics are those of the questions they may read, never of any other.
+create or replace function public.answered_questions(p_topic text, p_at timestamptz, p_id uuid, p_want integer)
 returns json language sql security definer set search_path = '' as $$
-  select coalesce(json_agg(json_build_object('question', q.question, 'answer', q.answer) order by q.asked_at desc), '[]')
-  from (
-    select question, answer, asked_at from public.questions
+  with ready as (
+    select id, question, answer, coalesce(topic::text, 'anything') as topic, (asked_at at time zone 'utc')::date as asked, coalesce(answered_at, asked_at) as at
+    from public.questions
     where shown and btrim(coalesce(answer, ''), E' \t\r\n') <> ''
-    order by asked_at desc limit least(p_want, 100)
-  ) q;
+  ), page as (
+    select *, row_number() over (order by at desc, id desc) as place from ready
+    where (p_topic is null or topic = p_topic) and (p_at is null or p_id is null or (at, id) < (p_at, p_id))
+    order by at desc, id desc limit least(greatest(p_want, 1), 50) + 1
+  )
+  select json_build_object(
+    'answered', (select coalesce(json_agg(json_build_object('id', id, 'question', question, 'answer', answer, 'topic', topic, 'asked', asked, 'at', at) order by place), '[]') from page where place <= least(greatest(p_want, 1), 50)),
+    'more', (select count(*) > least(greatest(p_want, 1), 50) from page),
+    'topics', (select coalesce(json_agg(distinct topic), '[]') from ready)
+  );
 $$;
 
 -- Lock every door. Only the website's own server, with the secret key, may use the nine
@@ -250,7 +292,8 @@ revoke all on function public.swimming_koi(integer) from public, anon, authentic
 revoke all on function public.found_counts(uuid[]) from public, anon, authenticated;
 revoke all on function public.report_letter(uuid, text, integer) from public, anon, authenticated;
 revoke all on function public.ask_question(text, text, integer) from public, anon, authenticated;
-revoke all on function public.answered_questions(integer) from public, anon, authenticated;
+revoke all on function public.answered_questions(text, timestamptz, uuid, integer) from public, anon, authenticated;
+revoke all on function public.question_answered() from public, anon, authenticated, service_role;
 grant execute on function public.leave_koi(text, text, text, integer, text, text, integer) to service_role;
 grant execute on function public.next_letters(uuid[], integer[], uuid[], integer) to service_role;
 grant execute on function public.subject_letters(text, uuid[], uuid[], integer) to service_role;
@@ -259,5 +302,5 @@ grant execute on function public.swimming_koi(integer) to service_role;
 grant execute on function public.found_counts(uuid[]) to service_role;
 grant execute on function public.report_letter(uuid, text, integer) to service_role;
 grant execute on function public.ask_question(text, text, integer) to service_role;
-grant execute on function public.answered_questions(integer) to service_role;
+grant execute on function public.answered_questions(text, timestamptz, uuid, integer) to service_role;
 notify pgrst, 'reload schema';
