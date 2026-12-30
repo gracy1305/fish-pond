@@ -31,6 +31,8 @@ export class Pads {
   private together = new Set<string>();
   private told = new Set<Swimmer>();
   private look = 0;
+  /** Links at the lower bank, over everything else. The plants there go up together until these are free. */
+  foot: Clearing[] = [];
   private wake = 0;
   private goals = new Map<Floating, Point>();
   private items: Floating[];
@@ -98,6 +100,12 @@ export class Pads {
     item.homeX = x;
     item.homeY = y;
     item.asideX = item.asideY = 0;
+    for (const flower of this.here) {
+      if (flower.on !== item) continue;
+      flower.homeY += flower.lifted;
+      flower.lifted = 0;
+    }
+    item.lifted = 0;
     item.moved = true;
     item.on = null;
     this.held = { item, to: { x, y }, grip: { x: at.x - x, y: at.y - y } };
@@ -156,6 +164,30 @@ export class Pads {
       least = here;
     }
     return best;
+  }
+
+  /** Moves the plants at the lower bank up from the links there, or back; at once without a time. */
+  lift(dt = Infinity) {
+    const { foot, half, here } = this;
+    if (!foot.length && here.every((f) => !f.lifted)) return;
+    const k = 1 - Math.exp(-dt / 0.45);
+    for (const side of [-1, 1]) {
+      // Each corner goes up as one, so every flower stays on its leaf.
+      const group = here.filter((f) => (f.at.x < 0 ? -1 : 1) === side && f.at.y - f.lifted < -half.y * 0.4);
+      const least = (f: Floating) => {
+        const { x, y } = f.at;
+        const need = f.reach + ROOM;
+        return Math.max(0, ...foot.map((t) => {
+          const across = Math.max(Math.abs(x - t.x) - t.halfWidth, 0);
+          return across < need ? t.y + t.halfHeight + Math.sqrt(need ** 2 - across ** 2) - (y - f.lifted) : 0;
+        }));
+      };
+      const up = Math.max(0, ...group.map(least));
+      for (const f of group) {
+        f.lifted += (up - f.lifted) * k;
+        if (!up && f.lifted < 0.002) f.lifted = 0;
+      }
+    }
   }
 
   /** Every step. The texts are the page's words, and also is whatever other water is needed now. */
@@ -238,6 +270,8 @@ export class Pads {
         flower.moved = true;
       }
     });
+
+    this.lift(dt);
 
     // Ripples behind whatever is on its way.
     this.wake -= dt;

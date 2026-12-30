@@ -84,6 +84,8 @@ export function aboutOn(root: HTMLElement, opener: HTMLElement, around: Around) 
     const last = view;
     view = next;
     veil.dataset.view = next;
+    // The pond makes room for the links under the questions, too.
+    root.dataset.paper = next === "notes" ? "notes" : "about";
     notes.box.hidden = next !== "notes";
     sheet.hidden = next === "notes";
     if (next !== "notes") {

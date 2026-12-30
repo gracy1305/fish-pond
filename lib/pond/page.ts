@@ -90,6 +90,16 @@ function textsOn(root: HTMLElement, still: boolean, golden: () => Omit<PageText,
   ];
 }
 
+/** The links under the questions, while those are out: the plants make room for them. */
+function footOn(root: HTMLElement): PageText[] {
+  if (root.dataset.paper !== "notes") return [];
+  const page = root.getBoundingClientRect();
+  return [...root.querySelectorAll(".asked footer button")].map((e) => {
+    const r = e.getBoundingClientRect();
+    return { left: (r.left - page.left) / page.width, right: (r.right - page.left) / page.width, top: (r.top - page.top) / page.height, bottom: (r.bottom - page.top) / page.height, seen: true };
+  });
+}
+
 /** Joins the page's real text and buttons to the pond behind them. */
 export async function openPage(root: HTMLElement, options: PageOptions = {}) {
   const canvas = root.querySelector("canvas") as HTMLCanvasElement;
@@ -591,7 +601,7 @@ export async function openPage(root: HTMLElement, options: PageOptions = {}) {
     const { leave, play, letter, mood } = root.dataset;
     // Without movement nothing tells when the water is free, so the page can see for itself.
     if (ready && !water()) calm(!leave && !play && !letter && !(phase() === "gone" && mood !== "asked"));
-    pond?.keepClear(textsOn(root, !water(), room), leaving.kind);
+    pond?.keepClear(textsOn(root, !water(), room), leaving.kind, footOn(root));
   };
   // The golden words that are part of the water, and when each of them is there.
   const gilded = (made: Pond) => {
