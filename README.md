@@ -17,7 +17,7 @@ That turned into two problems:
 
 ## What it does
 
-- Answer "How's today?" with heavy, okay or good, and get a letter that suits it
+- Answer "How's today?" with heavy, okay or good, and a koi brings you a letter
 - Leave a koi with your own letter or a line from an old book
 - Read letters by subject, or ask me a question
 - Feed the koi, float a lantern, untangle the lilies and a few other small things
@@ -35,7 +35,7 @@ Next.js API routes
         |
         v
 Supabase (Postgres)
-  Letters and questions, saved as "waiting"
+  Letters and questions, kept private at first
         |
         v
 Read and approved by hand
@@ -52,7 +52,7 @@ The browser never talks to the database directly. If the database can't be reach
 |---|---|
 | Koi should look real and still load fast | One picture per koi on a bending strip, with a wave from head to tail, instead of 3D models |
 | Words should feel part of the water | Drawn in the scene so ripples bend them, with real text kept for screen readers and keyboards |
-| Anonymous letters can be unkind | Automatic checks first, then nothing is shown until I approve it |
+| Anonymous letters can be unkind | Automatic checks first, then nothing a visitor writes is shown until I approve it |
 | Someone may be having a very bad day | A heavy day asks nothing of them, and always offers a link to findahelpline.com |
 | Visitors shouldn't have to trust me with their data | No accounts or names, and what's typed in "let it go" never leaves the device |
 
