@@ -1704,6 +1704,18 @@ body {
   line-clamp: 3;
 }
 
+.words-of .start::after {
+  content: "…";
+}
+
+.words-of .rest {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
 .asked .more {
   margin: 0 0 -10px -10px;
   font-style: italic;

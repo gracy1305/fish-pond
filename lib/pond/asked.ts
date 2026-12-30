@@ -21,6 +21,34 @@ export function ago(day: string, now = Date.now()) {
   return some(Math.floor(days / 365), "year");
 }
 
+/** Shows as many whole words as there is room for. The rest stays in the page, for screen readers. */
+function shorten(words: HTMLElement) {
+  const all = words.textContent ?? "";
+  words.textContent = all;
+  const over = () => words.scrollHeight > words.clientHeight + 2;
+  if (!over()) return false;
+  const start = make("span", "start");
+  const rest = make("span", "rest");
+  words.replaceChildren(start, rest);
+  // Every place where a word ends, without the comma or full stop after it.
+  const ends = [...all.matchAll(/[^\s.,;:!?…–—-](?=[.,;:!?…–—-]*\s)/gu)].map((m) => m.index + m[0].length);
+  const upTo = (end: number) => {
+    start.textContent = all.slice(0, end);
+    rest.textContent = all.slice(end);
+  };
+  let [fits, past] = [-1, ends.length];
+  while (past - fits > 1) {
+    const middle = (fits + past) >> 1;
+    upTo(ends[middle]);
+    if (over()) past = middle;
+    else fits = middle;
+  }
+  // One endless word has nowhere better to be cut.
+  if (fits < 0) words.textContent = all;
+  else upTo(ends[fits]);
+  return true;
+}
+
 type Around = { art: (file: string) => string; mail: Mail; ask: () => void; close: () => void; signal: AbortSignal };
 
 /** The questions gracy has answered, on small paper notes over the water, one below another. */
@@ -47,6 +75,8 @@ export function askedOn(around: Around) {
       const open = more.getAttribute("aria-expanded") !== "true";
       more.setAttribute("aria-expanded", String(open));
       more.textContent = open ? "less" : "more";
+      if (open) words.textContent = answer;
+      else shorten(words);
     } }, "more");
     return make(
       "li", "", {},
@@ -60,8 +90,7 @@ export function askedOn(around: Around) {
   const fit = () => {
     for (const more of list.querySelectorAll<HTMLElement>(".more")) {
       if (more.getAttribute("aria-expanded") === "true") continue;
-      const words = more.previousElementSibling as HTMLElement;
-      more.hidden = words.scrollHeight <= words.clientHeight + 2;
+      more.hidden = !shorten(more.previousElementSibling as HTMLElement);
     }
   };
   const choices = (all: Topic[]) => {
@@ -108,6 +137,9 @@ export function askedOn(around: Around) {
     fit();
     look();
   }, { signal });
+
+  // Its own letters are a different width from those it may start with.
+  void document.fonts.ready.then(() => !signal.aborted && !box.hidden && fit());
 
   return {
     box,
