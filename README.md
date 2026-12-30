@@ -24,24 +24,14 @@ That turned into two problems:
 
 ## Architecture
 
-```
-Browser
-  Three.js pond (water, light, koi, words)
-  Real page text and buttons on top
-        |
-        v
-Next.js API routes
-  Content checks and daily limits
-        |
-        v
-Supabase (Postgres)
-  Letters and questions, kept private at first
-        |
-        v
-Read and approved by hand
-        |
-        v
-Shown to visitors
+```mermaid
+flowchart TD
+    A["<b>Browser</b><br/>Three.js pond, with real text and buttons on top"]
+    B["<b>Next.js API routes</b><br/>Content checks and daily limits"]
+    C["<b>Supabase (Postgres)</b><br/>Letters and questions, kept private at first"]
+    D["<b>Read and approved by hand</b>"]
+    E["<b>Shown to visitors</b>"]
+    A --> B --> C --> D --> E
 ```
 
 The browser never talks to the database directly. If the database can't be reached, the pond falls back to its own koi and quotes.
@@ -79,8 +69,6 @@ npm run dev
 
 Open http://localhost:3000. It works without a database.
 
-## Author
+---
 
-Gracy Patel, MS Computer Science, DePaul University
-
-The code is under the [MIT License](LICENSE). The art is not.
+Made by Gracy Patel. The code is under the [MIT License](LICENSE), but the art isn't included.
