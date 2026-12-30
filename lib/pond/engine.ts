@@ -83,8 +83,9 @@ export type Pond = {
   /** Leaving a koi for someone. */
   leave: Leave | null;
   /** Where the page has words, links and arrows, as shares of the pond from its top left. Koi and petals keep clear.
-   * Without movement they are simply not there, nor is any other koi of the kind being chosen. */
-  keepClear(texts: PageText[], choosing?: string | null): void;
+   * Without movement they are simply not there, nor is any other koi of the kind being chosen.
+   * The foot is whatever only the plants at the lower bank make room for. */
+  keepClear(texts: PageText[], choosing?: string | null, foot?: PageText[]): void;
   /** The visitor's own koi, when there is one. */
   own: Own | null;
   /** The golden words, where the water moves. */
@@ -402,12 +403,13 @@ export async function createPond(canvas: HTMLCanvasElement, options: PondOptions
   greeted = !!mail?.swimmers.length;
   turns.welcome(mail?.swimmers ?? [], true);
   let texts: PageText[] = [];
+  let foot: PageText[] = [];
   let kind: string | null = null;
+  const asWater = ({ left, right, top, bottom, seen, alone }: PageText) => ({ x: (left + right - 1) * half.x, y: (1 - top - bottom) * half.y, halfWidth: (right - left) * half.x, halfHeight: (bottom - top) * half.y, seen, alone });
   const keepClear = () => {
-    school.keep.set(
-      texts.map(({ left, right, top, bottom, seen, alone }) => ({ x: (left + right - 1) * half.x, y: (1 - top - bottom) * half.y, halfWidth: (right - left) * half.x, halfHeight: (bottom - top) * half.y, seen, alone })),
-      half,
-    );
+    school.keep.set(texts.map(asWater), half);
+    rafts.foot = foot.map(asWater);
+    if (options.still) rafts.lift();
     if (!options.still) return;
     school.koi.forEach((k, i) => {
       const above = school.keep.texts.filter((t) => k.over(t, 0.05));
@@ -494,6 +496,10 @@ export async function createPond(canvas: HTMLCanvasElement, options: PondOptions
       f.update(0, shared.uTime.value, rings);
     });
     rafts.resize(halfW, halfH);
+    if (options.still) {
+      rafts.lift();
+      floats.forEach((f) => f.update(0, shared.uTime.value, rings));
+    }
     if (!running) draw();
   }
 
@@ -840,8 +846,9 @@ export async function createPond(canvas: HTMLCanvasElement, options: PondOptions
       running = false;
       cancelAnimationFrame(frame);
     },
-    keepClear(next, choosing = null) {
+    keepClear(next, choosing = null, under = []) {
       texts = next;
+      foot = under;
       kind = choosing;
       keepClear();
       if (options.still) draw();

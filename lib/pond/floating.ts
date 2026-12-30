@@ -107,6 +107,8 @@ export class Floating {
   /** Out of the way of words for now, from where it belongs. */
   asideX = 0;
   asideY = 0;
+  /** Moved up from the lower bank for now, with everything around it. */
+  lifted = 0;
   /** Someone has moved it, so it keeps off the words from now on. */
   moved = false;
   /** A flower rests on this pad, and goes where it goes. */
@@ -190,7 +192,7 @@ export class Floating {
 
   /** Where it is, apart from its own small drifting. */
   get at() {
-    return { x: this.homeX + this.asideX, y: this.homeY + this.asideY };
+    return { x: this.homeX + this.asideX, y: this.homeY + this.asideY + this.lifted };
   }
 
   /** Come in from beyond the nearest edge, after this long. */
@@ -220,7 +222,7 @@ export class Floating {
     this.angle += (this.spin + this.swing) * dt;
     const roam = petal ? 0.55 : 0.09;
     this.x = this.homeX + this.asideX + this.wanderX(t) * roam * this.scale;
-    this.y = this.homeY + this.asideY + this.wanderY(t) * roam * this.scale;
+    this.y = this.homeY + this.asideY + this.lifted + this.wanderY(t) * roam * this.scale;
     let turned = 0;
     const { coming } = this;
     if (coming.age < coming.wait + coming.takes) {
