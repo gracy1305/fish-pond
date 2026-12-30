@@ -2,40 +2,40 @@
 
 ## The idea
 
-A quiet pond where strangers left kind words for each other. On a good day you left a koi with a letter. On a bad day a koi found you. It was meant to feel like standing beside real water: slow, a little different each time, and asking nothing.
+An interactive koi pond where strangers leave letters for each other. On a good day you leave a koi with a letter. On a bad day a koi finds you. It is meant to feel like standing beside real water: slow, a little different each time, and asking nothing.
 
 ## The look
 
-The koi were seen from directly above, like photographs, with sheer fins and long tails. The water was clear turquoise by day and deep blue-green at night, following the visitor's clock. Sunlight fell as a thin moving web. The middle was kept the calmest and darkest part, because the question sat there. One typeface, Instrument Serif, carried every word. Pale gold always meant "you can tap this".
+The koi are seen from directly above, like photographs, with sheer fins and long tails. The water is clear turquoise by day and deep blue-green at night, following the visitor's clock. Sunlight falls as a thin moving web. The middle is kept the calmest and darkest part, because the question sits there. One typeface, Instrument Serif, carries every word. Pale gold always means "you can tap this".
 
 ## The main decisions
 
-- **Flat pictures that bend.** Each koi was one picture on a flexible strip, with a wave running from head to tail. It kept the look of a photograph without a heavy 3D model.
-- **Words in the water.** The words were drawn into the pond so ripples could bend them, while the same words stayed on the page as real text.
-- **One question first.** "How's today?" was the clear center, with only a few quiet words around it. Everything else came later.
-- **A heavy day asked for nothing.** It brought a letter and a link to find help, and never asked for a koi in return.
-- **Read before shown.** Written letters waited for a person to approve them. Automatic checks turned away links, contact details and slurs, but were never trusted alone.
-- **Care before rules.** If someone seemed to be hurting, their words were not sent, and the page pointed them to findahelpline.com.
-- **It worked without its database.** If that could not be reached, the pond's own koi and quotes filled in, so nobody met an error.
-- **Koi were watched by a script.** Good movement was hard to judge by eye, so a test swam them for hours of pond time.
+- **Flat pictures that bend.** Each koi is one picture on a flexible strip, with a wave running from head to tail. It keeps the look of a photograph without a heavy 3D model.
+- **Words in the water.** The words are drawn into the pond so ripples can bend them, while the same words stay on the page as real text.
+- **One question first.** "How's today?" is the clear center, with only a few quiet words around it. Everything else comes later.
+- **A heavy day asks for nothing.** It brings a letter and a link to find help, and never asks for a koi in return.
+- **Read before shown.** Written letters wait for a person to approve them. Automatic checks turn away links, contact details and slurs, but are never trusted alone.
+- **Care before rules.** If someone seems to be hurting, their words are not sent, and the page points them to findahelpline.com.
+- **It works without its database.** If that can't be reached, the pond's own koi and quotes fill in, so nobody meets an error.
+- **Koi are watched by a script.** Good movement is hard to judge by eye, so a test swims them for hours of pond time.
 
 ## Accessibility
 
-Everything could be reached by keyboard and by touch, with tap areas at least 44 pixels high. Screen readers got real text, headings and buttons. With reduced motion, the pond was still and changes were soft fades. Without WebGL, a still picture took its place and every letter could still be read.
+Everything can be reached by keyboard and by touch, with tap areas at least 44 pixels high. Screen readers get real text, headings and buttons. With reduced motion, the pond is still and changes are soft fades. Without WebGL, a still picture takes its place and every letter can still be read.
 
 ## Privacy
 
-There were no accounts, names or trackers. Answers to "How's today?" stayed on the page. What was written in "let it go" was never saved or sent. Only the site's own server could reach the database, through a small set of functions, and never the visitor's browser.
+There are no accounts, names or trackers. Answers to "How's today?" stay on the page. What is written in "let it go" is never saved or sent. Only the site's own server can reach the database, through a small set of functions, and never the visitor's browser.
 
-## What was stored
+## What is stored
 
-- **For each koi:** its kind and color, who it was for, its quote or letter, when it was left, how often it was read, and whether it was waiting, shown, hidden or reported.
-- **For each question:** the question, when it was asked, and its answer, topic and whether it was shown.
-- **To keep to a daily limit:** a scrambled code for the visitor's connection, which changed every day, with three counts. Old codes were deleted the next time anyone used the pond.
-- **On the visitor's own device:** the koi they left, what they had already read, whether sound was off, and two small cookies with the day's counts.
+- **For each koi:** its kind and color, who it is for, its quote or letter, when it was left, how often it has been read, and whether it is waiting, shown, hidden or reported.
+- **For each question:** the question, when it was asked, and its answer, topic and whether it is shown.
+- **To keep to a daily limit:** a scrambled code for the visitor's connection, which changes every day, with three counts. Old codes are deleted the next time anyone uses the pond.
+- **On the visitor's own device:** the koi they left, what they have already read, whether sound is off, and two small cookies with the day's counts.
 
-Nothing said who left a koi or asked a question. Like any web host, Vercel could keep visitors' addresses in its own logs for a short time.
+Nothing says who left a koi or asked a question. Like any web host, Vercel may keep visitors' addresses in its own logs for a short time.
 
 ## Left out on purpose
 
-Accounts, likes, comments, public counts of visitors, replies, scores, timers, notifications and drawing. Each would have turned a quiet place into one to check, or to perform in.
+Accounts, likes, comments, public counts of visitors, replies, scores, timers, notifications and drawing. Each would turn a quiet place into one to check, or to perform in.
