@@ -2,30 +2,85 @@
 
 ![The pond](docs/pond.jpg)
 
-Tell the pond how your day is going, and a koi swims up with a letter. Some are lines from old books. The rest are from strangers who stopped by before you.
+An interactive koi pond where strangers leave letters for each other. Tell it how your day is going, and a koi brings you one.
 
-**[Visit the pond](https://gracys-koi-pond.vercel.app)**
+**[Live site](https://gracys-koi-pond.vercel.app)** · [Design notes](docs/DESIGN.md) · [Code map](docs/CODE_MAP.md) · [Make your own](docs/MAKE_YOUR_OWN.md)
 
-## How it started
+## Why I built this
 
-I had goldfish back home. A few days before I started this, I visited a koi pond and felt completely relaxed, so I made one that anyone can open in a browser.
+I had goldfish back home. A few days before I started this, I visited a koi pond and felt completely relaxed. I wanted to see if a browser could feel like that.
 
-## How it works
+That turned into two problems:
 
-- Each koi is a flat picture on a bending strip. A wave runs from head to tail, which makes it swim.
-- The words are drawn in the water, so ripples bend them. Screen readers and keyboards still get real text.
-- A test script watches the koi for hours of pond time and reports any that bunch up, get stuck or swim in circles.
-- I read every written letter before anyone else can see it.
-- What you type in "let it go" is never saved or sent.
+- **Movement:** how do you make flat pictures feel like living fish?
+- **Trust:** how do you let strangers write to each other, anonymously, and keep it kind?
 
-## Made with
+## What it does
 
-Next.js, TypeScript, Three.js, Supabase and Vercel.
+- Answer "How's today?" with heavy, okay or good, and a koi brings you a letter
+- Leave a koi with your own letter or a line from an old book
+- Read letters by subject, or ask me a question
+- Feed the koi, float a lantern, untangle the lilies and a few other small things
+
+## Architecture
+
+```
+Browser
+  Three.js pond (water, light, koi, words)
+  Real page text and buttons on top
+        |
+        v
+Next.js API routes
+  Content checks and daily limits
+        |
+        v
+Supabase (Postgres)
+  Letters and questions, kept private at first
+        |
+        v
+Read and approved by hand
+        |
+        v
+Shown to visitors
+```
+
+The browser never talks to the database directly. If the database can't be reached, the pond falls back to its own koi and quotes.
+
+## Key decisions
+
+| Problem | What I chose |
+|---|---|
+| Koi should look real and still load fast | One picture per koi on a bending strip, with a wave from head to tail, instead of 3D models |
+| Words should feel part of the water | Drawn in the scene so ripples bend them, with real text kept for screen readers and keyboards |
+| Anonymous letters can be unkind | Automatic checks first, then nothing a visitor writes is shown until I approve it |
+| Someone may be having a very bad day | A heavy day asks nothing of them, and always offers a link to findahelpline.com |
+| Visitors shouldn't have to trust me with their data | No accounts or names, and what's typed in "let it go" never leaves the device |
+
+## Testing
+
+- **Movement:** a script runs the pond for hours of simulated time and reports koi that bunch up, get stuck or swim in circles.
+- **Privacy:** database tests check that unapproved letters and unanswered questions never reach a visitor.
+- **Content:** tests cover which letters are turned away and which quotes suit a heavy day.
+
+## Tech stack
+
+Next.js, TypeScript, Three.js, WebGL shaders, Supabase (Postgres) and Vercel.
 
 The idea and design are mine, and I built it with Claude Code. The koi and plants were made with Nano Banana Pro on Higgsfield, then cut out and animated in code.
 
-## Want your own pond?
+## Run it locally
 
-Please do. [This small guide](docs/MAKE_YOUR_OWN.md) takes you from a copy of the code to a live site, on free plans.
+```bash
+git clone https://github.com/gracy1305/fish-pond.git
+cd fish-pond
+npm install
+npm run dev
+```
 
-[Code map](docs/CODE_MAP.md) · [Design notes](docs/DESIGN.md)
+Open http://localhost:3000. It works without a database.
+
+## Author
+
+Gracy Patel, MS Computer Science, DePaul University
+
+The code is under the [MIT License](LICENSE). The art is not.
